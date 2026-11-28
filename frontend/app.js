@@ -255,6 +255,7 @@ function setupEvents() {
     byId("refreshWorkflows").addEventListener("click", refreshWorkflows);
     byId("refreshProviders").addEventListener("click", loadProviderHealth);
     byId("switchProvider").addEventListener("click", switchActiveProvider);
+    byId("saveProviderApiKey").addEventListener("click", configureProviderKey);
     byId("autoSelectProvider").addEventListener("click", autoSelectProvider);
     byId("addFallbackProvider").addEventListener("click", addFallbackProvider);
     byId("saveFallbackChain").addEventListener("click", saveFallbackChain);
@@ -450,6 +451,47 @@ async function testSingleProvider(provider, button) {
     } finally {
         button.disabled = false;
         button.textContent = original;
+    }
+}
+
+async function configureProviderKey() {
+    const button = byId("saveProviderApiKey");
+    const status = byId("providerKeyStatus");
+    const provider = byId("providerKeyProvider").value;
+    const apiKey = byId("providerApiKey").value.trim();
+    if (!apiKey) {
+        status.textContent = "Paste an API key first.";
+        return;
+    }
+    button.disabled = true;
+    status.textContent = "Saving and testing provider…";
+    try {
+        await fetchJson("/providers/configure", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ provider, api_key: apiKey }),
+        });
+        const test = await fetchJson("/providers/test", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ provider }),
+        });
+        if (!test.success) {
+            status.textContent = "Key saved, but the provider test failed. Check the key and internet connection, then try again.";
+            return;
+        }
+        await fetchJson("/providers/switch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ provider }),
+        });
+        byId("providerApiKey").value = "";
+        status.textContent = "Provider connected and selected. Production is ready to retry.";
+        await loadProviderHealth();
+    } catch (error) {
+        status.textContent = error.message || "Could not configure the provider.";
+    } finally {
+        button.disabled = false;
     }
 }
 
