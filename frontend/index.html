@@ -114,6 +114,23 @@
                     <h2>LLM Provider Management</h2>
                     <p>Monitor providers, select the active LLM, and configure an ordered fallback chain.</p>
                 </header>
+                <div class="tool-panel wide">
+                    <h3>Set up an AI provider</h3>
+                    <p>Production needs an AI provider key. Choose a provider, paste its key, then save and test it. The key is stored on this app's backend; only add a key to a server you trust.</p>
+                    <label for="providerKeyProvider">Provider</label>
+                    <select id="providerKeyProvider">
+                        <option value="pollinations">Pollinations</option>
+                        <option value="groq">Groq</option>
+                        <option value="openrouter">OpenRouter</option>
+                    </select>
+                    <label for="providerApiKey">API key</label>
+                    <input id="providerApiKey" type="password" autocomplete="off" maxlength="512" placeholder="Paste provider API key">
+                    <div class="button-row">
+                        <button id="saveProviderApiKey" class="btn-primary" type="button">Save &amp; Test</button>
+                        <span id="providerKeyStatus" role="status" aria-live="polite"></span>
+                    </div>
+                    <p class="small">Get a key from <a href="https://enter.pollinations.ai/" target="_blank" rel="noopener">Pollinations</a>, <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a>, or <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener">OpenRouter</a>.</p>
+                </div>
                 <div class="provider-toolbar">
                     <div class="tool-panel">
                         <h3>Active Provider</h3>
