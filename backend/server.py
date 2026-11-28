@@ -1037,7 +1037,9 @@ def edit_image(req: ImageEditRequest, request: Request):
     user, error_response = _require_user(request)
     if error_response: return error_response
     session_id = _scoped_session(user, req.session_id)
-    source_filename = _scoped_filename(user, req.filename)
+    source_name = Path(req.filename).name
+    user_prefix = f"u_{user['id']}_"
+    source_filename = source_name if source_name.startswith(user_prefix) else user_prefix + source_name
     img, error = tools.edit_image_file(
         filename=source_filename,
         output_dir=str(_outputs_dir),
