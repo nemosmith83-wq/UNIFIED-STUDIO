@@ -9,7 +9,8 @@ import sys
 import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from urllib.request import Request, build_opener, HTTPCookieProcessor
+from http.cookiejar import CookieJar
 
 PACKAGE = "com.unifiedstudio.localsd"
 ACTIVITY = "com.unifiedstudio.android.MainActivity"
@@ -17,6 +18,7 @@ API_STATUS_URL = "http://127.0.0.1:18765/api/status"
 SD_URL = "http://127.0.0.1:18766/"
 STATUS_LOG = Path("/tmp/unified-studio-api-status.json")
 LOGCAT = Path("/tmp/unified-studio-logcat.txt")
+HTTP = build_opener(HTTPCookieProcessor(CookieJar()))
 
 
 def run(command: list[str], *, timeout: int = 180) -> str:
@@ -44,7 +46,7 @@ def save_diagnostics() -> None:
 
 def http_status(url: str, timeout: int = 3) -> tuple[int, str]:
     try:
-        with urlopen(url, timeout=timeout) as response:
+        with HTTP.open(url, timeout=timeout) as response:
             body = response.read().decode("utf-8", errors="replace")
             return response.status, body
     except HTTPError as error:
@@ -84,18 +86,42 @@ def main() -> None:
     run(["adb", "shell", "pidof", PACKAGE], timeout=30)
 
     run(["adb", "forward", "tcp:18765", "tcp:8765"], timeout=30)
-    api_code, api_body = wait_for_http(API_STATUS_URL, accepted=set(range(200, 400)))
-    STATUS_LOG.write_text(api_body, encoding="utf-8")
-    try:
-        status_json = json.loads(api_body)
-    except json.JSONDecodeError:
-        status_json = None
-    print(f"API status HTTP {api_code}: {api_body[:1000]}")
-
     run(["adb", "forward", "tcp:18766", "tcp:8766"], timeout=30)
-    sd_code, _ = wait_for_http(SD_URL, accepted=set(range(100, 600)))
-    if sd_code == 0:
-        raise RuntimeError("Stable Diffusion local service did not respond")
+
+    # The app API is authenticated. Register a fresh CI-only account and retain
+    # its HttpOnly cookie for the route and page checks below.
+    registration = Request(
+        "http://127.0.0.1:18765/api/auth/register",
+        data=json.dumps({
+            "username": "android_qa",
+            "display_name": "Android QA",
+            "password": "AndroidQa12345",
+        }).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with HTTP.open(registration, timeout=15) as response:
+        registration_body = json.loads(response.read().decode("utf-8"))
+        if response.status != 200 or not registration_body.get("success"):
+            raise RuntimeError(f"App account registration failed: {registration_body}")
+    api_code, api_body = wait_for_http(API_STATUS_URL, accepted={200})
+    status_json = json.loads(api_body)
+    if status_json.get("status") != "healthy":
+        raise RuntimeError(f"Authenticated app API is unhealthy: {status_json}")
+    STATUS_LOG.write_text(api_body, encoding="utf-8")
+    print(f"Authenticated API status HTTP {api_code}: {api_body[:1000]}")
+
+    root_code, root_body = http_status("http://127.0.0.1:18765/")
+    if root_code != 200 or "Unified Studio" not in root_body:
+        raise RuntimeError(f"Packaged frontend did not load: HTTP {root_code}")
+    sd_code, sd_body = wait_for_http(
+        "http://127.0.0.1:18766/sdcpp/v1/models/status",
+        accepted=set(range(200, 300)),
+    )
+    sd_status = json.loads(sd_body)
+    if not isinstance(sd_status, dict) or "state" not in sd_status:
+        raise RuntimeError(f"Stable Diffusion status endpoint returned invalid data: {sd_body[:500]}")
+
 
     meminfo = run(["adb", "shell", "dumpsys", "meminfo", PACKAGE], timeout=60)
     pss_match = re.search(r"TOTAL PSS:\s*(\d+)", meminfo)
