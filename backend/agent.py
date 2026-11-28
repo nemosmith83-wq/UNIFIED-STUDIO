@@ -270,13 +270,17 @@ def configure_provider_api_key(provider: str, api_key: str) -> Dict:
     if cfg.get("kind") == "local" or not env_name:
         raise ValueError("This provider does not use an API key")
     secret = (api_key or "").strip()
-    if not secret or len(secret) > 512 or "\\n" in secret or "\\r" in secret:
+    if not secret or len(secret) > 512 or any(ord(char) < 32 for char in secret):
         raise ValueError("Enter a valid provider API key")
+    previous = os.environ.get(env_name)
     os.environ[env_name] = secret
     try:
         _write_env_key(env_name, secret)
     except Exception:
-        os.environ.pop(env_name, None)
+        if previous is None:
+            os.environ.pop(env_name, None)
+        else:
+            os.environ[env_name] = previous
         raise
     return {"provider": provider, "configured": True}
 
