@@ -57,9 +57,9 @@ PROVIDERS = {
         "name": "Pollinations",
         "kind": "openai_compatible",
         "base_url": os.getenv("POLLINATIONS_BASE_URL", "https://gen.pollinations.ai/v1").rstrip("/"),
-        "model": os.getenv("POLLINATIONS_MODEL", "openai"),
+        "model": os.getenv("POLLINATIONS_MODEL", "openai/gpt-oss-20b"),
         "api_key_env": "POLLINATIONS_API_KEY",
-        "default_model": "openai",
+        "default_model": "openai/gpt-oss-20b",
     },
 }
 
