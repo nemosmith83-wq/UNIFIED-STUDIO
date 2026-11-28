@@ -117,6 +117,9 @@ async def run() -> None:
                 "provider key saved without exposing the secret",
             )
             persist_key.assert_called_once_with("GROQ_API_KEY", "functional-qa-secret-key")
+            with patch.object(server.agent, "_call_provider", return_value="PROVIDER_OK"):
+                response = await client.post("/api/providers/test", json={"provider": "groq"})
+            check(response.status_code == 200 and response.json().get("success") is True, "configured provider completion test")
         if original_groq_key is None:
             os.environ.pop("GROQ_API_KEY", None)
         else:
