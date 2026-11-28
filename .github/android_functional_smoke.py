@@ -80,6 +80,9 @@ async def run() -> None:
         response = await client.get("/api/memories")
         check(response.status_code == 401, "private API rejects unauthenticated access")
 
+        response = await client.post("/api/providers/configure", json={"provider": "groq", "api_key": "qa-secret-key"})
+        check(response.status_code == 401, "provider key setup requires authentication")
+
         response = await client.post("/api/auth/register", json={
             "username": "functional_qa", "display_name": "Functional QA", "password": "StudioTest12345"
         })
@@ -97,9 +100,6 @@ async def run() -> None:
         check(response.status_code == 200 and isinstance(response.json().get("chain"), list), "provider fallback read")
         response = await client.post("/api/providers/test", json={"provider": "not-a-provider"})
         check(response.status_code == 400, "unknown provider rejected")
-
-        response = await client.post("/api/providers/configure", json={"provider": "groq", "api_key": "qa-secret-key"})
-        check(response.status_code == 401, "provider key setup requires authentication")
 
         with patch.object(server.agent, "process_message", side_effect=mocked_chat):
             response = await client.post("/api/chat", json={"message": "Functional QA prompt", "session_id": "qa-session"})
