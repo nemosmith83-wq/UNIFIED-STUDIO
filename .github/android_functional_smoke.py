@@ -49,6 +49,12 @@ def image_fixture(**kwargs):
     return Image.new("RGB", (64, 64), color=(24, 120, 200)), None
 
 
+def mocked_chat(user_message, session_id, agent_override=None):
+    server.mem.save_message(session_id, "user", user_message)
+    server.mem.save_message(session_id, "assistant", "QA reply", "general")
+    return {"response": "QA reply", "agent": "general"}
+
+
 def production_fixture(messages, **kwargs):
     prompt_text = messages[-1]["content"]
     count = 1 if "ASSET COUNT: 1" in prompt_text and "image_prompts must contain exactly 1" in prompt_text else 0
@@ -92,7 +98,7 @@ async def run() -> None:
         response = await client.post("/api/providers/test", json={"provider": "not-a-provider"})
         check(response.status_code == 400, "unknown provider rejected")
 
-        with patch.object(server.agent, "process_message", return_value={"response": "QA reply", "agent": "general"}):
+        with patch.object(server.agent, "process_message", side_effect=mocked_chat):
             response = await client.post("/api/chat", json={"message": "Functional QA prompt", "session_id": "qa-session"})
         check(response.status_code == 200 and response.json().get("response") == "QA reply", "chat request and response contract")
         response = await client.get("/api/history/qa-session")
@@ -181,8 +187,8 @@ Achievements: Promoted for excellent customer outcomes
 
         response = await client.get("/api/local-sd/status")
         check(response.status_code == 200 and "available" in response.json(), "local Stable Diffusion readiness reporting")
-        response = await client.get("/api/local-sd/generate", params={"prompt": "unused"})
-        check(response.status_code in (404, 405), "local Stable Diffusion generation method guard")
+        response = await client.post("/api/local-sd/generate", json={"prompt": "QA local generation", "steps": 1, "width": 64, "height": 64})
+        check(response.status_code == 200 and response.json().get("success") is False, "local Stable Diffusion unavailable state is reported safely")
 
         with patch.object(server.tools.ImageGenerator, "generate", side_effect=image_fixture):
             response = await client.post("/api/generate-image", json={
