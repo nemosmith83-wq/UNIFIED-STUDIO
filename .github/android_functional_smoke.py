@@ -98,9 +98,34 @@ async def run() -> None:
         response = await client.post("/api/providers/test", json={"provider": "not-a-provider"})
         check(response.status_code == 400, "unknown provider rejected")
 
+        response = await client.post("/api/providers/configure", json={"provider": "groq", "api_key": "qa-secret-key"})
+        check(response.status_code == 401, "provider key setup requires authentication")
+
         with patch.object(server.agent, "process_message", side_effect=mocked_chat):
             response = await client.post("/api/chat", json={"message": "Functional QA prompt", "session_id": "qa-session"})
         check(response.status_code == 200 and response.json().get("response") == "QA reply", "chat request and response contract")
+        original_groq_key = os.environ.get("GROQ_API_KEY")
+        with patch.object(server.agent, "_write_env_key") as persist_key:
+            response = await client.post("/api/providers/configure", json={
+                "provider": "groq", "api_key": "functional-qa-secret-key"
+            })
+            check(
+                response.status_code == 200
+                and response.json().get("configured") is True
+                and "api_key" not in response.json()
+                and "functional-qa-secret-key" not in response.text,
+                "provider key saved without exposing the secret",
+            )
+            persist_key.assert_called_once_with("GROQ_API_KEY", "functional-qa-secret-key")
+        if original_groq_key is None:
+            os.environ.pop("GROQ_API_KEY", None)
+        else:
+            os.environ["GROQ_API_KEY"] = original_groq_key
+        response = await client.post("/api/providers/configure", json={
+            "provider": "ollama", "api_key": "not-applicable"
+        })
+        check(response.status_code == 400, "local provider correctly rejects API key setup")
+
         response = await client.get("/api/history/qa-session")
         check(response.status_code == 200 and len(response.json().get("messages", [])) == 2, "conversation persistence and history")
         response = await client.get("/api/history/qa-session/search", params={"q": "Functional"})
