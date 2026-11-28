@@ -111,7 +111,8 @@ async def run() -> None:
         response = await client.post("/api/memories", json={"key": "qa_favorite", "value": {"color": "blue"}})
         check(response.status_code == 200 and response.json().get("success"), "memory create/update")
         response = await client.get("/api/memories")
-        check(response.status_code == 200 and response.json()["memories"].get("qa_favorite") == {"color": "blue"}, "memory persistence and list")
+        memory_entry = response.json().get("memories", {}).get("qa_favorite", {})
+        check(response.status_code == 200 and memory_entry.get("value") == {"color": "blue"} and bool(memory_entry.get("updated_at")), "memory persistence and list")
         response = await client.delete("/api/memories/qa_favorite")
         check(response.status_code == 200 and response.json().get("success"), "memory delete")
 
