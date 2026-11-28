@@ -260,6 +260,27 @@ def test_provider(provider: str) -> Dict:
         }
 
 
+def configure_provider_api_key(provider: str, api_key: str) -> Dict:
+    """Persist a user-supplied cloud provider key without returning the secret."""
+    provider = (provider or "").strip().lower()
+    if provider not in PROVIDERS:
+        raise ValueError("Unknown LLM provider")
+    cfg = PROVIDERS[provider]
+    env_name = cfg.get("api_key_env")
+    if cfg.get("kind") == "local" or not env_name:
+        raise ValueError("This provider does not use an API key")
+    secret = (api_key or "").strip()
+    if not secret or len(secret) > 512 or "\\n" in secret or "\\r" in secret:
+        raise ValueError("Enter a valid provider API key")
+    os.environ[env_name] = secret
+    try:
+        _write_env_key(env_name, secret)
+    except Exception:
+        os.environ.pop(env_name, None)
+        raise
+    return {"provider": provider, "configured": True}
+
+
 def set_active_provider(provider: str) -> Dict:
     """Persist and activate the requested provider."""
     global LLM_PROVIDER, LAST_PROVIDER_USED, LAST_PROVIDER_ERROR
