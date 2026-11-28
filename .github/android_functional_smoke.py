@@ -256,6 +256,12 @@ Achievements: Promoted for excellent customer outcomes
         check(response.status_code == 200 and response.json().get("success"), "sign out")
         response = await client.get("/api/auth/status")
         check(response.status_code == 200 and not response.json()["authenticated"], "signed-out state restored")
+        response = await client.post("/api/auth/login", json={
+            "username": "functional_qa", "password": "StudioTest12345"
+        })
+        check(response.status_code == 200 and response.json().get("success"), "sign in with saved account")
+        response = await client.post("/api/auth/logout")
+        check(response.status_code == 200 and response.json().get("success"), "sign out after login")
 
     print(f"FUNCTIONAL_RESULT passed={len(passed)} failed=0", flush=True)
     for label in passed:
