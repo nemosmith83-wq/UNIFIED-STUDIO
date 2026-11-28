@@ -187,6 +187,11 @@ class AdvertisementRequest(BaseModel):
     preferences: Dict[str, str] = Field(default_factory=dict)
 
 
+class ProviderKeyRequest(BaseModel):
+    provider: str = Field(min_length=1, max_length=50)
+    api_key: str = Field(min_length=1, max_length=512)
+
+
 class ProviderSwitchRequest(BaseModel):
     provider: str = Field(min_length=1, max_length=50)
 
@@ -481,6 +486,19 @@ def provider_test(req: ProviderSwitchRequest):
     if req.provider.strip().lower() not in agent.PROVIDERS:
         return JSONResponse(status_code=400, content={"error": f"Unknown provider: {req.provider}"})
     return agent.test_provider(req.provider.strip().lower())
+
+
+@app.post("/api/providers/configure")
+def provider_configure(req: ProviderKeyRequest, request: Request):
+    """Save a user's API key for a supported cloud LLM provider."""
+    user, error_response = _require_user(request)
+    if error_response: return error_response
+    try:
+        return agent.configure_provider_api_key(req.provider, req.api_key)
+    except ValueError as exc:
+        return JSONResponse(status_code=400, content={"error": str(exc)})
+    except Exception:
+        return JSONResponse(status_code=500, content={"error": "Could not save provider key. Check app storage and try again."})
 
 
 @app.post("/api/providers/switch")
