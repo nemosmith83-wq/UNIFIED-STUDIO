@@ -94,6 +94,7 @@
   "securityExclusions": [
     "BitLocker recovery-key text file",
     "trial-signing-key(1).p12",
-    "Embedded RapidAPI credential in Remake_AI_FaceSwap_v8_Studio.html was redacted from the active APK copy; original Library source remains unchanged."
+    "Embedded RapidAPI credential in Remake_AI_FaceSwap_v8_Studio.html was redacted from the active APK copy; original Library source remains unchanged.",
+    "Embedded RapidAPI credential in Flux2_Klein_FaceSwap_Studio_v14.html was redacted from the active APK copy; the face-swap API now requires a secure server-side proxy."
   ]
 }
