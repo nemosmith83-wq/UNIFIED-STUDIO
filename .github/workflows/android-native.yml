@@ -122,6 +122,42 @@ jobs:
           echo "a8bd765b2d17da1f0df61b346020aea75077847b0d9db41f7e70a5347ec3ca43  new-era-tools.zip" | sha256sum --check
           unzip -t new-era-tools.zip
           unzip -q new-era-tools.zip -d "$NEWERA"
+          # Remove embedded RapidAPI credentials from every staged HTML page.
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          changed = 0
+          for page in Path("frontend").rglob("*.html"):
+              source = page.read_text(encoding="utf-8")
+              text = re.sub(
+                  r"""(["']x-rapidapi-key["']\s*:\s*["'])[^"']+(["'])""",
+                  r"\1\2", source, flags=re.IGNORECASE
+              )
+              text = re.sub(
+                  r"""(\bRAPID_API_KEY\s*=\s*["'])[^"']+(["'])""",
+                  r"\1[REDACTED — configure via secure server-side proxy]\2",
+                  text, flags=re.IGNORECASE
+              )
+              anchor = "'x-rapidapi-key': ''\n  };\n  const bodyStr"
+              if anchor in text:
+                  text = text.replace(
+                      anchor,
+                      "'x-rapidapi-key': ''\n  };\n"
+                      "  if (!headers['x-rapidapi-key']) throw new Error("
+                      "'RapidAPI credentials are not configured. Use a secure server-side proxy; do not embed keys in this page.');\n"
+                      "  const bodyStr",
+                      1
+                  )
+              if re.search(r"""["']x-rapidapi-key["']\s*:\s*["'][A-Za-z0-9_-]{20,}["']""", text, re.IGNORECASE):
+                  raise SystemExit(f"Unredacted RapidAPI header remains in {page}")
+              if re.search(r"""\bRAPID_API_KEY\s*=\s*["'][A-Za-z0-9_-]{20,}["']""", text, re.IGNORECASE):
+                  raise SystemExit(f"Unredacted RapidAPI key remains in {page}")
+              if text != source:
+                  page.write_text(text, encoding="utf-8")
+                  changed += 1
+          print(f"Credential sanitation complete; updated {changed} staged HTML pages.")
+          PY
           # Repair the invalid quantified lookbehind in the bundled bilingual XTTS tool,
           # then syntax-check every inline JavaScript block before packaging.
           python - <<'PY'
