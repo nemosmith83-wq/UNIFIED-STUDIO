@@ -541,8 +541,8 @@ jobs:
   runtime-smoke:
     needs: build
     if: needs.build.result == 'success'
-    # Native ARM64 host avoids the failed x86-to-ARM software-emulation path.
-    runs-on: macos-15
+    # Google Play x86_64 image provides ARM64 native-bridge compatibility on hosted Linux.
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Check out exact source for runtime smoke
@@ -556,16 +556,18 @@ jobs:
           name: unified-studio-native-android-arm64-final-${{ github.run_id }}-${{ github.run_attempt }}
           path: delivery
 
-      - name: ARM64 Android runtime, API health and startup performance test
+      - name: ARM64 APK compatibility runtime, API health and startup performance test
         timeout-minutes: 20
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
-          target: google_apis
-          arch: arm64-v8a
+          target: google_apis_playstore
+          arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 1200
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save -gpu auto -accel auto
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save -gpu swiftshader_indirect -accel off -no-metrics
           script: python3 .github/android_runtime_smoke.py
 
       - name: Upload ARM64 runtime diagnostics
