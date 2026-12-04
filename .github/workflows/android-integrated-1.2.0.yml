@@ -1,4 +1,5 @@
 name: Build Unified Studio Android 1.2.0 Integrated APK
+# Triggered for the user's December 4 integrated release validation.
 
 on:
   workflow_dispatch:
@@ -225,19 +226,3 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload verified integrated APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Unified-Studio-Android-1.2.0-Integrated-APK
-          path: delivery/Unified-Studio-Android-1.2.0.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload build diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Unified-Studio-Android-1.2.0-Build-Logs
-          path: gradle-build.log
-          if-no-files-found: ignore
-          retention-days: 7
