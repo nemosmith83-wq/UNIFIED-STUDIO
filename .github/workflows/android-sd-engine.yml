@@ -14,6 +14,10 @@ on:
       - "android-native/app/src/main/AndroidManifest.xml"
   workflow_dispatch:
 
+concurrency:
+  group: sd-engine-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
