@@ -50,7 +50,7 @@ jobs:
         with:
           name: stable-diffusion-android-arm64-cpu
           path: downloaded-engine
-          run-id: 45418759486
+          run-id: 47395435841
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Package engine as Android native libraries
