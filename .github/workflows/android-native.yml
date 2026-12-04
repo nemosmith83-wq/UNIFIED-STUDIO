@@ -541,9 +541,9 @@ jobs:
   runtime-smoke:
     needs: build
     if: needs.build.result == 'success'
-    # Native ARM64 host + ARM64 image avoids translation and the flaky
+    # Native Apple Silicon runner + ARM64 image avoids translation and the flaky
     # emulator action's post-boot ADB keyevent step.
-    runs-on: ubuntu-24.04-arm
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Check out exact source for runtime smoke
@@ -554,9 +554,8 @@ jobs:
       - name: Confirm native ARM64 runner and KVM availability
         run: |
           set -euo pipefail
-          test "$(uname -m)" = "aarch64"
-          test -e /dev/kvm
-          echo "Native ARM64 runner and KVM are available."
+          test "$(uname -m)" = "arm64"
+          echo "Native Apple Silicon ARM64 runner is available."
 
       - name: Download the verified native APK
         uses: actions/download-artifact@v4
@@ -578,7 +577,7 @@ jobs:
         run: |
           set -euo pipefail
           echo no | avdmanager create avd --force --name unified-studio-arm64 --package "system-images;android-35;google_apis;arm64-v8a" --device pixel_2
-          emulator -avd unified-studio-arm64 -no-window -no-audio -no-boot-anim -no-snapshot -no-snapshot-save -camera-back none -gpu swiftshader_indirect -no-metrics > /tmp/unified-studio-emulator.log 2>&1 &
+          emulator -avd unified-studio-arm64 -no-window -no-audio -no-boot-anim -no-snapshot -no-snapshot-save -camera-back none -no-metrics > /tmp/unified-studio-emulator.log 2>&1 &
           EMULATOR_PID=$!
           echo "$EMULATOR_PID" > /tmp/unified-studio-emulator.pid
           adb start-server
