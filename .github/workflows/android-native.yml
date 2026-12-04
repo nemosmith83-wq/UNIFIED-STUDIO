@@ -449,6 +449,46 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build and verify release-signed APK when signing secrets are configured
+        id: release_signing
+        env:
+          ANDROID_SIGNING_KEYSTORE_BASE64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+          ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$ANDROID_SIGNING_KEYSTORE_BASE64" || -z "$ANDROID_SIGNING_STORE_PASSWORD" || -z "$ANDROID_SIGNING_KEY_ALIAS" || -z "$ANDROID_SIGNING_KEY_PASSWORD" ]]; then
+            echo "Release signing secrets are not configured; debug validation build remains available."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          KEYSTORE="$RUNNER_TEMP/newera-release-signing.p12"
+          printf '%s' "$ANDROID_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          test -s "$KEYSTORE"
+          keytool -list -storetype PKCS12 -keystore "$KEYSTORE" -storepass "$ANDROID_SIGNING_STORE_PASSWORD" -alias "$ANDROID_SIGNING_KEY_ALIAS" >/dev/null
+          export ANDROID_SIGNING_KEYSTORE_FILE="$KEYSTORE"
+          gradle --no-daemon --stacktrace -p android-native assembleRelease
+          APK="android-native/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/release-signature.txt"
+          grep -qi "ea:32:58:10:d6:a6:23:a6:93:58:bc:5d:da:47:65:1e:5f:a2:b3:49:d6:16:59:e3:a2:93:b5:56:80:e8:57:12" "$RUNNER_TEMP/release-signature.txt" || {
+            echo "Release APK signer does not match the verified New Era certificate."
+            exit 1
+          }
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.unifiedstudio.localsd' versionCode='1' versionName='1.2.0'"
+          sha256sum "$APK"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release-signed APK
+        if: steps.release_signing.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unified-studio-native-android-arm64-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: android-native/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
   functional-smoke:
     if: github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha)
     runs-on: ubuntu-26.04
