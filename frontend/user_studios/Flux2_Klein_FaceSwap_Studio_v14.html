@@ -725,25 +725,35 @@ swapBtn.addEventListener('click', async function() {
 });
 
 downloadBtn.addEventListener('click', async function() {
-  if (!lastResultUrl) return;
+  if (!lastResultUrl) {
+    setStatus('⚠️ لا توجد صورة جاهزة للتنزيل.', 'error');
+    return;
+  }
   const filename = 'FadeL_Neural_FaceSwap_' + Date.now() + '.png';
-  const fa = getFreeApp();
+  downloadBtn.disabled = true;
   try {
-    const resp = await fetch(lastResultUrl);
-    const blob = await resp.blob();
-    if (fa && typeof fa.saveFile === 'function') {
-      await fa.saveFile(filename, blob.type || 'image/png', blob);
-      if (fa.toast) fa.toast('✅ تم حفظ الصورة في التنزيلات: ' + filename);
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveImageToDownloads === 'function') {
+      window.AndroidBridge.saveImageToDownloads(filename, 'image/png', lastResultUrl);
+      setStatus('⏳ جاري حفظ الصورة في مجلد Downloads...', 'loading');
       return;
     }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = filename;
-    document.body.appendChild(a); a.click(); a.remove();
-  } catch (_) {
-    const a = document.createElement('a');
-    a.href = lastResultUrl; a.download = filename; a.target = '_blank';
-    document.body.appendChild(a); a.click(); a.remove();
+    const response = await fetch(lastResultUrl);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 30000);
+    setStatus('✅ بدأ تنزيل الصورة.', 'success');
+  } catch (error) {
+    setStatus('⚠️ تعذر تنزيل الصورة: ' + (error.message || error), 'error');
+  } finally {
+    downloadBtn.disabled = false;
   }
 });
 </script>
