@@ -472,7 +472,7 @@ jobs:
           APK="android-native/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/release-signature.txt"
-          grep -qi "ea:32:58:10:d6:a6:23:a6:93:58:bc:5d:da:47:65:1e:5f:a2:b3:49:d6:16:59:e3:a2:93:b5:56:80:e8:57:12" "$RUNNER_TEMP/release-signature.txt" || {
+          grep -qi "ea325810d6a623a69358bc5dda47651e5fa2b349d61659e3a293b55680e85712" "$RUNNER_TEMP/release-signature.txt" || {
             echo "Release APK signer does not match the verified New Era certificate."
             exit 1
           }
