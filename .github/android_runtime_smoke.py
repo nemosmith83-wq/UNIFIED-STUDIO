@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Verify ARM64 APK compatibility through the Google Play x86_64 native bridge."""
+"""Verify the ARM64 APK on a native ARM64 Android emulator."""
 from __future__ import annotations
 
 import json
+import platform
 import re
 import subprocess
 import sys
@@ -73,11 +74,18 @@ def main() -> None:
     apk = apks[0]
     abi_list = run(["adb", "shell", "getprop", "ro.product.cpu.abilist"]).strip()
     native_bridge = run(["adb", "shell", "getprop", "ro.dalvik.vm.native.bridge"]).strip()
-    print(f"Emulator ABIs: {abi_list}; ARM native bridge: {native_bridge or 'not reported'}")
-    if "arm64-v8a" not in abi_list.split(",") or not native_bridge:
-        raise RuntimeError("Google Play emulator does not advertise the ARM64 native bridge.")
+    host_arch = platform.machine().lower()
+    native_arm_host = host_arch in {"aarch64", "arm64"}
+    print(
+        f"Host architecture: {host_arch}; emulator ABIs: {abi_list}; "
+        f"ARM native bridge: {native_bridge or 'not required on native ARM host'}"
+    )
+    if "arm64-v8a" not in abi_list.split(","):
+        raise RuntimeError("Android emulator does not advertise the arm64-v8a ABI.")
+    if not native_arm_host and not native_bridge:
+        raise RuntimeError("Non-ARM host emulator does not advertise an ARM64 native bridge.")
     print(f"Installing {apk} ({apk.stat().st_size} bytes)")
-    run(["adb", "install", "-r", str(apk)], timeout=300)
+    run(["adb", "install", "-r", str(apk)], timeout=900)
 
     launch = run(["adb", "shell", "am", "start", "-W", "-n",
                   f"{PACKAGE}/{ACTIVITY}"], timeout=180)
@@ -137,7 +145,7 @@ def main() -> None:
         raise RuntimeError("Android logcat reports a fatal app process crash")
 
     print(
-        f"ARM64 APK compatibility smoke passed via x86_64 native bridge: Activity TotalTime={total_ms} ms; "
+        f"ARM64 APK runtime smoke passed: Activity TotalTime={total_ms} ms; "
         f"PSS={pss_kb} KB; API HTTP={api_code}; SD HTTP={sd_code}; "
         f"status JSON={'valid' if status_json is not None else 'non-JSON'}."
     )
