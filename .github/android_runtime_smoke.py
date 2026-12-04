@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install the ARM64 Unified Studio APK and verify its Android runtime endpoints."""
+"""Verify ARM64 APK compatibility through the Google Play x86_64 native bridge."""
 from __future__ import annotations
 
 import json
@@ -71,6 +71,11 @@ def main() -> None:
     if len(apks) != 1 or not apks[0].is_file() or apks[0].stat().st_size == 0:
         raise RuntimeError(f"Expected one non-empty APK under delivery/, found: {apks}")
     apk = apks[0]
+    abi_list = run(["adb", "shell", "getprop", "ro.product.cpu.abilist"]).strip()
+    native_bridge = run(["adb", "shell", "getprop", "ro.dalvik.vm.native.bridge"]).strip()
+    print(f"Emulator ABIs: {abi_list}; ARM native bridge: {native_bridge or 'not reported'}")
+    if "arm64-v8a" not in abi_list.split(",") or not native_bridge:
+        raise RuntimeError("Google Play emulator does not advertise the ARM64 native bridge.")
     print(f"Installing {apk} ({apk.stat().st_size} bytes)")
     run(["adb", "install", "-r", str(apk)], timeout=300)
 
@@ -132,7 +137,7 @@ def main() -> None:
         raise RuntimeError("Android logcat reports a fatal app process crash")
 
     print(
-        f"ARM64 runtime smoke passed: Activity TotalTime={total_ms} ms; "
+        f"ARM64 APK compatibility smoke passed via x86_64 native bridge: Activity TotalTime={total_ms} ms; "
         f"PSS={pss_kb} KB; API HTTP={api_code}; SD HTTP={sd_code}; "
         f"status JSON={'valid' if status_json is not None else 'non-JSON'}."
     )
