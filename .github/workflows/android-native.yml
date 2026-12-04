@@ -5,7 +5,7 @@ on:
     workflows: ["Build Stable Diffusion Android ARM64 Engine"]
     types: [completed]
   push:
-    branches: [main]
+    branches: [main, fadel/native-arm64-plus-uploaded-assets-20261204]
     paths:
       - ".github/workflows/android-native.yml"
       - ".github/android_functional_smoke.py"
