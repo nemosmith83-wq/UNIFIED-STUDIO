@@ -541,8 +541,8 @@ jobs:
   runtime-smoke:
     needs: build
     if: needs.build.result == 'success'
-    # Use a native ARM64 GitHub-hosted runner and ARM64 Android system image.
-    # This avoids x86 translation overhead and the intermittent ADB bridge failures.
+    # Native ARM64 host + ARM64 image avoids translation and the flaky
+    # emulator action's post-boot ADB keyevent step.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
@@ -564,17 +564,60 @@ jobs:
           name: unified-studio-native-android-arm64-final-${{ github.run_id }}-${{ github.run_attempt }}
           path: delivery
 
-      - name: ARM64 APK runtime, API health and startup performance test
-        timeout-minutes: 35
-        uses: reactivecircus/android-emulator-runner@v2
+      - name: Install Android SDK and ARM64 API 35 system image
+        uses: android-actions/setup-android@v3
         with:
-          api-level: 35
-          target: google_apis
-          arch: arm64-v8a
-          profile: pixel_2
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save -gpu swiftshader_indirect -no-metrics
-          script: python3 .github/android_runtime_smoke.py
+          packages: |
+            platform-tools
+            emulator
+            platforms;android-35
+            system-images;android-35;google_apis;arm64-v8a
+
+      - name: Create and boot native ARM64 Android emulator
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          echo no | avdmanager create avd --force --name unified-studio-arm64 --package "system-images;android-35;google_apis;arm64-v8a" --device pixel_2
+          emulator -avd unified-studio-arm64 -no-window -no-audio -no-boot-anim -no-snapshot -no-snapshot-save -camera-back none -gpu swiftshader_indirect -no-metrics > /tmp/unified-studio-emulator.log 2>&1 &
+          EMULATOR_PID=$!
+          echo "$EMULATOR_PID" > /tmp/unified-studio-emulator.pid
+          adb start-server
+          BOOTED=false
+          for attempt in $(seq 1 900); do
+            STATE="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
+            if [ "$STATE" = "offline" ]; then adb reconnect offline >/dev/null 2>&1 || true; fi
+            if [ "$STATE" = "device" ]; then
+              BOOT="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              if [ "$BOOT" = "1" ]; then BOOTED=true; break; fi
+            fi
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              tail -n 160 /tmp/unified-studio-emulator.log || true
+              echo "Android emulator process exited before boot completed."
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$BOOTED" != "true" ]; then
+            adb devices -l || true
+            tail -n 200 /tmp/unified-studio-emulator.log || true
+            echo "Android emulator did not complete boot within 30 minutes."
+            exit 1
+          fi
+          adb shell settings put global window_animation_scale 0 || true
+          adb shell settings put global transition_animation_scale 0 || true
+          adb shell settings put global animator_duration_scale 0 || true
+          adb devices -l
+          echo "Native ARM64 Android emulator is ready."
+
+      - name: Install APK and verify app runtime, API health and startup
+        timeout-minutes: 20
+        run: |
+          set +e
+          python3 .github/android_runtime_smoke.py
+          RESULT=$?
+          adb logcat -d -t 3000 > /tmp/unified-studio-logcat.txt 2>&1 || true
+          adb emu kill >/dev/null 2>&1 || true
+          exit "$RESULT"
 
       - name: Upload ARM64 runtime diagnostics
         if: always()
@@ -584,6 +627,7 @@ jobs:
           path: |
             /tmp/unified-studio-logcat.txt
             /tmp/unified-studio-api-status.json
+            /tmp/unified-studio-emulator.log
           if-no-files-found: warn
           retention-days: 7
 
