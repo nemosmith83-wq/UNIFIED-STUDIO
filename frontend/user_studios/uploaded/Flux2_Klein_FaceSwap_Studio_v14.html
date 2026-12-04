@@ -500,8 +500,11 @@ async function tryRemakeV8NativeOrFetch(refDataUrl, tgtDataUrl) {
   const headers = {
     'Content-Type': 'application/json',
     'x-rapidapi-host': 'faceswap-image-transformation-api.p.rapidapi.com',
-    'x-rapidapi-key': '51c6b46905msh5fb8a3a72f82e53p15519ejsne9f86b99597e'
+    'x-rapidapi-key': ''
   };
+  if (!headers['x-rapidapi-key']) {
+    throw new Error('RapidAPI credentials are not configured. Use a secure server-side proxy; do not embed keys in this page.');
+  }
   const bodyStr = JSON.stringify({ TargetImageBase64Data: b64Tgt, SourceImageBase64Data: b64Ref });
 
   const fa = getFreeApp();
