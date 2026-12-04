@@ -1,11 +1,15 @@
 package com.unifiedstudio.android;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
@@ -30,9 +34,11 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Locale;
+import android.util.Base64;
 
 public class MainActivity extends Activity {
     private static final String BASE_URL = "http://127.0.0.1:8765/";
@@ -350,6 +356,83 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void importStableDiffusionModel() {
             runOnUiThread(() -> launchModelPicker());
+        }
+
+        @JavascriptInterface
+        public void saveImageToDownloads(String filename, String mimeType, String source) {
+            new Thread(() -> {
+                Uri savedUri = null;
+                try {
+                    String safeName = (filename == null ? "FadeL_Image.png" : filename)
+                            .replaceAll("[^A-Za-z0-9._-]", "_");
+                    String safeMime = (mimeType == null || !mimeType.matches("[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+"))
+                            ? "image/png" : mimeType;
+                    InputStream input;
+                    if (source != null && source.startsWith("data:")) {
+                        int comma = source.indexOf(',');
+                        if (comma < 0) throw new IOException("Invalid image data");
+                        byte[] bytes = Base64.decode(source.substring(comma + 1), Base64.DEFAULT);
+                        input = new java.io.ByteArrayInputStream(bytes);
+                    } else {
+                        Uri remote = Uri.parse(source == null ? "" : source);
+                        if (!"https".equalsIgnoreCase(remote.getScheme()))
+                            throw new IOException("Unsupported image URL");
+                        HttpURLConnection connection = (HttpURLConnection) new URL(source).openConnection();
+                        connection.setConnectTimeout(20000);
+                        connection.setReadTimeout(60000);
+                        connection.setInstanceFollowRedirects(true);
+                        int code = connection.getResponseCode();
+                        if (code < 200 || code >= 300) {
+                            connection.disconnect();
+                            throw new IOException("Image download failed: HTTP " + code);
+                        }
+                        input = new java.io.FilterInputStream(connection.getInputStream()) {
+                            @Override public void close() throws IOException {
+                                try { super.close(); } finally { connection.disconnect(); }
+                            }
+                        };
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        ContentValues values = new ContentValues();
+                        values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                        values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                        values.put(MediaStore.Downloads.IS_PENDING, 1);
+                        savedUri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                        if (savedUri == null) throw new IOException("Could not create Downloads file");
+                        try (InputStream in = input;
+                             OutputStream out = getContentResolver().openOutputStream(savedUri, "w")) {
+                            if (out == null) throw new IOException("Could not open Downloads file");
+                            byte[] buffer = new byte[64 * 1024];
+                            int count;
+                            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                            out.flush();
+                        }
+                        ContentValues ready = new ContentValues();
+                        ready.put(MediaStore.Downloads.IS_PENDING, 0);
+                        getContentResolver().update(savedUri, ready, null, null);
+                    } else {
+                        File downloads = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                        if (downloads == null || (!downloads.exists() && !downloads.mkdirs()))
+                            throw new IOException("Could not create app Downloads folder");
+                        File output = new File(downloads, safeName);
+                        try (InputStream in = input; FileOutputStream out = new FileOutputStream(output)) {
+                            byte[] buffer = new byte[64 * 1024];
+                            int count;
+                            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                            out.getFD().sync();
+                        }
+                    }
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                            "تم حفظ الصورة في مجلد Downloads", Toast.LENGTH_LONG).show());
+                } catch (Exception error) {
+                    if (savedUri != null) getContentResolver().delete(savedUri, null, null);
+                    String message = error.getMessage() == null ? "Unknown download error" : error.getMessage();
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                            "فشل حفظ الصورة: " + message, Toast.LENGTH_LONG).show());
+                }
+            }, "FaceSwapImageDownload").start();
         }
     }
 
