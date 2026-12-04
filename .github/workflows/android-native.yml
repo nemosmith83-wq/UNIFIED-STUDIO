@@ -583,7 +583,7 @@ jobs:
           echo "$EMULATOR_PID" > /tmp/unified-studio-emulator.pid
           adb start-server
           BOOTED=false
-          for attempt in $(seq 1 900); do
+          for attempt in $(seq 1 540); do
             STATE="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
             if [ "$STATE" = "offline" ]; then adb reconnect offline >/dev/null 2>&1 || true; fi
             if [ "$STATE" = "device" ]; then
@@ -600,7 +600,7 @@ jobs:
           if [ "$BOOTED" != "true" ]; then
             adb devices -l || true
             tail -n 200 /tmp/unified-studio-emulator.log || true
-            echo "Android emulator did not complete boot within 30 minutes."
+            echo "Android emulator did not complete boot within 18 minutes."
             exit 1
           fi
           adb shell settings put global window_animation_scale 0 || true
