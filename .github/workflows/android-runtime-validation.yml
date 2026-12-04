@@ -37,7 +37,8 @@ jobs:
       - name: Verify native ARM64 host and APK package
         run: |
           set -euo pipefail
-          test "$(uname -m)" = "aarch64"
+          HOST_ARCH="$(uname -m)"
+          case "$HOST_ARCH" in arm64|aarch64) ;; *) echo "Expected ARM64 host, got $HOST_ARCH"; exit 1 ;; esac
           APK="delivery/app-debug.apk"
           test -s "$APK"
           unzip -t "$APK"
