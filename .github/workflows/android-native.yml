@@ -480,20 +480,36 @@ jobs:
           name: unified-studio-native-android-arm64-final-${{ github.run_id }}-${{ github.run_attempt }}
           path: delivery
 
-      - name: ARM64 Android runtime, API health and startup performance test
-        timeout-minutes: 20
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: arm64-v8a
-          profile: pixel_2
-          emulator-boot-timeout: 1200
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save
-          script: python3 .github/android_runtime_smoke.py
+      - name: Set up Android SDK for manual ARM64 emulator
+        uses: android-actions/setup-android@v3
 
+      - name: Install ARM64 emulator image and boot with ADB retries
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sdkmanager --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
+          yes | avdmanager create avd --force --name unified-studio-arm64 --package "system-images;android-35;google_apis;arm64-v8a" --device pixel_2
+          emulator -avd unified-studio-arm64 -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save -no-metrics > /tmp/unified-studio-emulator.log 2>&1 &
+          echo $! > /tmp/unified-studio-emulator.pid
+          adb start-server
+          booted=false
+          for attempt in $(seq 1 600); do
+            adb connect emulator-5554 >/dev/null 2>&1 || true
+            if adb devices | grep -q "emulator-5554[[:space:]]*device"; then
+              if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+                booted=true
+                break
+              fi
+            fi
+            sleep 2
+          done
+          if [ "$booted" != true ]; then
+            cat /tmp/unified-studio-emulator.log || true
+            adb devices -l || true
+            exit 1
+          fi
+          adb -s emulator-5554 shell input keyevent 82
+          python3 .github/android_runtime_smoke.py
       - name: Upload ARM64 runtime diagnostics
         if: always()
         uses: actions/upload-artifact@v4
