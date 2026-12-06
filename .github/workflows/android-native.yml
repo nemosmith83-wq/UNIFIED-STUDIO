@@ -483,11 +483,7 @@ jobs:
       - name: Set up Android SDK for manual ARM64 emulator
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            emulator
-            platforms;android-35
-            system-images;android-35;google_apis;arm64-v8a
+          packages: platform-tools emulator platforms;android-35 system-images;android-35;google_apis;arm64-v8a
 
       - name: Install ARM64 emulator image and boot with ADB retries
         timeout-minutes: 20
