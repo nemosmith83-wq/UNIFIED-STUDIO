@@ -466,7 +466,7 @@ jobs:
   runtime-smoke:
     needs: build
     if: needs.build.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - name: Check out exact source for runtime smoke
@@ -491,7 +491,7 @@ jobs:
           arch: arm64-v8a
           profile: pixel_2
           emulator-boot-timeout: 1200
-          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save -accel off
+          emulator-options: -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save
           script: python3 .github/android_runtime_smoke.py
 
       - name: Upload ARM64 runtime diagnostics
@@ -615,6 +615,18 @@ jobs:
                   await page.waitForTimeout(500);
                   const state = await page.locator('body').evaluate(el => ({text:el.innerText.length,children:el.children.length}));
                   if (!state.children) errors.push(rel+': empty body');
+                  const controls = page.locator('button:visible:not([disabled]), [role="button"]:visible:not([aria-disabled="true"]), input[type="button"]:visible:not([disabled])');
+                  const controlCount = await controls.count();
+                  for (let i = 0; i < controlCount; i++) {
+                    const control = controls.nth(i);
+                    const label = ((await control.innerText().catch(() => '')) || await control.getAttribute('aria-label') || await control.getAttribute('title') || 'control').trim().slice(0,80);
+                    try {
+                      await control.click({timeout:1500});
+                      await page.waitForTimeout(100);
+                    } catch (error) {
+                      errors.push(rel+': click "'+label+'" failed: '+error.message);
+                    }
+                  }
                   opened++;
                 } catch (error) {
                   errors.push(path.relative(root,file)+': navigation '+error.message);
