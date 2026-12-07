@@ -139,6 +139,9 @@ jobs:
                   print("---")
               if not hits:
                   print("No renderSubtabs token in staged page.")
+              for i, line in enumerate(lines):
+                  if any(term in line.lower() for term in ("rendercategories", "subtabs", "subtab", "activecategory")):
+                      print(f"REF {i+1}: {line[:500]}")
           else:
               print(f"Page not found at {page}")
           PY
