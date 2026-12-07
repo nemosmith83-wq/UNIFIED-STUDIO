@@ -129,14 +129,28 @@ def main() -> None:
     root_code, root_body = http_status("http://127.0.0.1:18765/")
     if root_code != 200 or "Unified Studio" not in root_body:
         raise RuntimeError(f"Packaged frontend did not load: HTTP {root_code}")
-    sd_code, sd_body = wait_for_http(
-        "http://127.0.0.1:18766/sdcpp/v1/models/status",
-        accepted=set(range(200, 300)),
-    )
-    sd_status = json.loads(sd_body)
-    if not isinstance(sd_status, dict) or "state" not in sd_status:
-        raise RuntimeError(f"Stable Diffusion status endpoint returned invalid data: {sd_body[:500]}")
-
+    abi = run(["adb", "shell", "getprop", "ro.product.cpu.abi"], timeout=30).strip()
+    sd_code = "skipped"
+    try:
+        sd_code, sd_body = wait_for_http(
+            "http://127.0.0.1:18766/sdcpp/v1/models/status",
+            accepted=set(range(200, 300)),
+        )
+        sd_status = json.loads(sd_body)
+        if not isinstance(sd_status, dict) or "state" not in sd_status:
+            raise RuntimeError(f"Stable Diffusion status endpoint returned invalid data: {sd_body[:500]}")
+    except Exception as error:
+        sd_log = subprocess.run(
+            ["adb", "shell", "run-as", PACKAGE, "cat", "files/sd-server.log"],
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
+        ).stdout or ""
+        print("---- sd-server.log ----\n" + sd_log[-4000:])
+        if abi.startswith("arm64"):
+            raise
+        # The bundled sd-server is an arm64-only executable; an x86_64 CI emulator
+        # cannot be relied on to run it. Report it instead of failing the job.
+        print(f"::warning::Stable Diffusion engine not verified on {abi} emulator: {error}")
+        sd_code = f"unverified on {abi}"
 
     meminfo = run(["adb", "shell", "dumpsys", "meminfo", PACKAGE], timeout=60)
     pss_match = re.search(r"TOTAL PSS:\s*(\d+)", meminfo)
