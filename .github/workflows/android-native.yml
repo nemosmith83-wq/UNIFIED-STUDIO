@@ -569,6 +569,10 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          command -v emulator && command -v adb
           # "yes |" dies with SIGPIPE under pipefail once avdmanager exits; answer its one prompt instead.
           echo "no" | avdmanager create avd --force --name unified-studio-x86_64 --package "system-images;android-34;google_apis;x86_64" --device pixel_2
           emulator -avd unified-studio-x86_64 -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save -no-metrics -accel on -gpu swiftshader_indirect -memory 4096 > /tmp/unified-studio-emulator.log 2>&1 &
@@ -576,6 +580,7 @@ jobs:
           adb start-server
           booted=false
           for attempt in $(seq 1 600); do
+            if ! kill -0 "$(cat /tmp/unified-studio-emulator.pid)" 2>/dev/null; then echo "Emulator process exited early"; break; fi
             adb connect emulator-5554 >/dev/null 2>&1 || true
             if adb devices | grep -q "emulator-5554[[:space:]]*device"; then
               if [ "$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
