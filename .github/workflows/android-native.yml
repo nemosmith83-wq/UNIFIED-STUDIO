@@ -145,6 +145,17 @@ jobs:
           else:
               print(f"Page not found at {page}")
           PY
+          # Correct the RVC quick button's stale subcategory renderer name.
+          python - <<'PY'
+          from pathlib import Path
+          page = Path("frontend/new-era/tools/PromptVault-Pro-Ultimate-Bilingual-v13-RVC-Integrated.html")
+          text = page.read_text(encoding="utf-8")
+          old = '    renderSubtabs();'
+          if text.count(old) != 1:
+              raise SystemExit(f"Expected one stale RVC renderer call, found {text.count(old)}")
+          page.write_text(text.replace(old, '    renderSubcategories();', 1), encoding="utf-8")
+          print("Fixed RVC quick button to render its subcategories.")
+          PY
           # Repair the invalid quantified lookbehind in the bundled bilingual XTTS tool,
           # then syntax-check every inline JavaScript block before packaging.
           python - <<'PY'
