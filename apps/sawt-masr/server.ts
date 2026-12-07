@@ -29,7 +29,15 @@ app.use(express.json({ limit: '18mb' }));
 app.use(express.urlencoded({ extended: true, limit: '18mb' }));
 
 // Initialize server-side Gemini API client (preserve AI Studio injected GEMINI_API_KEY)
-const getApiKey = (): string => process.env.GEMINI_API_KEY || '';
+const getApiKey = (): string => (process.env.GEMINI_API_KEY || '').trim();
+const isPlaceholderApiKey = (key: string): boolean => !key || key === 'MY_GEMINI_API_KEY';
+
+export const MISSING_API_KEY_MESSAGE =
+  'مفتاح Gemini غير مُعدّ على الخادم (GEMINI_API_KEY). للتشغيل المحلي: انسخ ملف .env.example إلى .env.local وضع فيه مفتاحك ثم أعد تشغيل الخادم. داخل AI Studio: أضف المفتاح من لوحة الأسرار (Secrets).';
+
+if (isPlaceholderApiKey(getApiKey())) {
+  console.warn(`[صوت مصر] تحذير: ${MISSING_API_KEY_MESSAGE} ستعمل الواجهة، لكن طلبات التوليد ستُرفض برسالة واضحة حتى يتم ضبط المفتاح.`);
+}
 const ai = new GoogleGenAI({
   apiKey: getApiKey() || 'MISSING_KEY',
   apiVersion: 'v1beta',
@@ -43,9 +51,12 @@ const ai = new GoogleGenAI({
 
 const checkApiKey = (res: Response): boolean => {
   const currentKey = getApiKey();
-  if (!currentKey || currentKey === 'MY_GEMINI_API_KEY') {
+  if (isPlaceholderApiKey(currentKey)) {
+    // 500 (not 503) on purpose: the client must not auto-retry a configuration error.
     res.status(500).json({
-      error: 'مفتاح الخدمة الصوتية غير متوفر في بيئة الخادم. يرجى التأكد من تهيئة متغير البيئة السري في إعدادات الخادم.',
+      error: MISSING_API_KEY_MESSAGE,
+      code: 'MISSING_GEMINI_API_KEY',
+      retryable: false,
     });
     return false;
   }
@@ -151,6 +162,17 @@ export function createRateLimitAndConcurrencyMiddleware(
 
 const apiGuard = createRateLimitAndConcurrencyMiddleware();
 
+// Periodically drop idle client entries so the rate-limit map cannot grow without bound.
+const rateMapCleanupTimer = setInterval(() => {
+  const now = Date.now();
+  for (const [clientId, state] of clientRateMap) {
+    if (state.activeRequests <= 0 && now - state.windowStartMs > 5 * 60_000) {
+      clientRateMap.delete(clientId);
+    }
+  }
+}, 60_000);
+rateMapCleanupTimer.unref?.();
+
 // Helper to parse Retry-After delay from Gemini error without claiming a fixed universal free-tier quota
 export function parseRetryAfterSeconds(error: any): number | undefined {
   const rawMsg = String(error?.message || '');
@@ -172,6 +194,19 @@ export function formatGeminiError(error: any, defaultMsg: string): {
   let statusCode = Number(error?.status) || 500;
   let message = defaultMsg;
   const retryAfterSeconds = parseRetryAfterSeconds(error);
+
+  if (error instanceof SyntaxError) {
+    // JSON.parse failure on a model response: report a clear Arabic message instead of a raw parser error
+    return {
+      statusCode: 502,
+      message: 'أرجع النموذج استجابة غير منسقة (JSON غير صالح). يرجى إعادة المحاولة.',
+      retryAfterSeconds,
+    };
+  }
+
+  if (statusCode < 400 || statusCode > 599) {
+    statusCode = 500;
+  }
 
   if (rawMsg.includes('429') || rawMsg.includes('RESOURCE_EXHAUSTED') || statusCode === 429) {
     statusCode = 429;
@@ -728,7 +763,8 @@ app.post('/api/tts', apiGuard, async (req: Request, res: Response) => {
       style,
       prompt,
       voiceName,
-      model: requestedModel,
+      model: requestedModelField,
+      preferredModel,
       useVoiceDesign,
       systemInstruction,
       temperature,
@@ -736,6 +772,9 @@ app.post('/api/tts', apiGuard, async (req: Request, res: Response) => {
       regionId,
       requestId: clientRequestId,
     } = req.body || {};
+
+    // The browser client sends `preferredModel`; older callers send `model`. Accept both.
+    const requestedModel = requestedModelField ?? preferredModel;
 
     const rawSpokenText =
       typeof text === 'string' && text.trim()
@@ -1042,7 +1081,11 @@ app.post('/api/generate-dialogue', apiGuard, async (req: Request, res: Response)
   try {
     if (!checkApiKey(res)) return;
 
-    const { topic, linesCount = 4, dialectId = 'cairo', dialectName = 'مصري قاهري' } = req.body || {};
+    const body = req.body || {};
+    const { topic, linesCount = 4 } = body;
+    const dialectId = typeof body.dialectId === 'string' && body.dialectId.trim() ? body.dialectId.trim().slice(0, 64) : 'cairo';
+    const dialectName =
+      typeof body.dialectName === 'string' && body.dialectName.trim() ? body.dialectName.trim().slice(0, 120) : 'مصري قاهري';
     if (!topic || typeof topic !== 'string' || !topic.trim()) {
       res.status(400).json({ error: 'الرجاء كتابة فكرة المشهد أو موضوع الحوار أولاً' });
       return;
@@ -1078,11 +1121,16 @@ app.post('/api/generate-dialogue', apiGuard, async (req: Request, res: Response)
 
     const jsonMatch = rawOutput.match(/\[[\s\S]*\]/);
     const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : rawOutput);
-    if (!Array.isArray(parsed) || parsed.length === 0) {
+    const lines = Array.isArray(parsed)
+      ? parsed.filter(
+          (line: any) => line && typeof line === 'object' && typeof line.text === 'string' && line.text.trim()
+        )
+      : [];
+    if (lines.length === 0) {
       throw new Error('لم يتمكن النموذج من تنسيق أسطر الحوار');
     }
 
-    res.json({ lines: parsed });
+    res.json({ lines });
   } catch (error: any) {
     console.error('Error in /api/generate-dialogue:', error?.message || error);
     const { statusCode, message, retryAfterSeconds } = formatGeminiError(error, 'حدث خطأ أثناء توليد المشهد الحواري');
@@ -1154,7 +1202,8 @@ app.post('/api/transcribe-studio', apiGuard, async (req: Request, res: Response)
       return;
     }
 
-    const totalSec = Math.max(4, Number(durationSec) || 30);
+    const parsedDuration = Number(durationSec);
+    const totalSec = Math.min(4 * 3600, Math.max(4, Number.isFinite(parsedDuration) ? parsedDuration : 30));
     const prompt = `أنت خبير تفريغ صوتي عربي محترف في Studio VO.
 قم بتفريغ الكلام المسموع في هذا الملف الصوتي إلى نص عربي دقيق جداً جملةً بجملة، مع تحديد التوقيت الزمني (البداية والنهاية بصيغة MM:SS) لكل جملة، وتحديد المتحدث إن أمكن.
 المدة الإجمالية التقريبية للملف الصوتي هي ${Math.round(totalSec)} ثانية.
@@ -1235,7 +1284,12 @@ app.post('/api/analyze-audiobook', apiGuard, async (req: Request, res: Response)
   try {
     if (!checkApiKey(res)) return;
 
-    const { text, defaultDialect = 'cairo' } = req.body || {};
+    const { text } = req.body || {};
+    const rawDefaultDialect = (req.body || {}).defaultDialect;
+    const defaultDialect =
+      typeof rawDefaultDialect === 'string' && /^[a-z0-9_]{1,64}$/i.test(rawDefaultDialect.trim())
+        ? rawDefaultDialect.trim()
+        : 'cairo';
     if (!text || typeof text !== 'string' || !text.trim()) {
       res.status(400).json({ error: 'الرجاء إدخال أو رفع نص الكتاب أولاً' });
       return;
@@ -1338,10 +1392,43 @@ app.post('/api/extract-pdf', apiGuard, async (req: Request, res: Response) => {
   }
 });
 
+// Coerces client-provided DSP measurements into safe values before they are embedded in the prompt/JSON template.
+function sanitizeClientAcoustics(raw: any):
+  | {
+      targetPitchHz?: number;
+      measuredPitchHz?: number;
+      genderAndAge?: string;
+      baseVoice?: string;
+      pitchDetuneCents?: number;
+      formantShiftCents?: number;
+      spectralBandsDb?: number[];
+    }
+  | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const num = (v: any, min: number, max: number): number | undefined => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n * 100) / 100)) : undefined;
+  };
+  const baseVoice = typeof raw.baseVoice === 'string' && VALID_PREBUILT_VOICES.has(raw.baseVoice) ? raw.baseVoice : undefined;
+  return {
+    targetPitchHz: num(raw.targetPitchHz, 40, 600),
+    measuredPitchHz: num(raw.measuredPitchHz, 40, 600),
+    genderAndAge: typeof raw.genderAndAge === 'string' ? raw.genderAndAge.replace(/["\\\r\n]/g, ' ').slice(0, 120) : undefined,
+    baseVoice,
+    pitchDetuneCents: num(raw.pitchDetuneCents, -2400, 2400),
+    formantShiftCents: num(raw.formantShiftCents, -1200, 1200),
+    spectralBandsDb: Array.isArray(raw.spectralBandsDb)
+      ? raw.spectralBandsDb.slice(0, 8).map((v: any) => num(v, -60, 60) ?? 0)
+      : undefined,
+  };
+}
+
 // 6. Audio Reference Timbre Approximation & Style Analyzer Endpoint (Honest naming & explicit warning on fallback)
 app.post('/api/analyze-audio-reference', apiGuard, async (req: Request, res: Response) => {
-  const { base64, mimeType = 'audio/wav', customName, clientAcoustics } = req.body || {};
-  const fallbackCloneName = customName ? String(customName).replace(/"/g, '').trim() : 'تقريب صوتي من عينة';
+  const { base64, mimeType = 'audio/wav', customName, clientAcoustics: rawClientAcoustics } = req.body || {};
+  const fallbackCloneName =
+    (customName ? String(customName).replace(/["\\\r\n]/g, ' ').trim().slice(0, 80) : '') || 'تقريب صوتي من عينة';
+  const clientAcoustics = sanitizeClientAcoustics(rawClientAcoustics);
 
   try {
     if (!base64 || typeof base64 !== 'string') {
@@ -1437,6 +1524,29 @@ app.post('/api/analyze-audio-reference', apiGuard, async (req: Request, res: Res
   }
 });
 
+// Unknown API routes: answer with JSON instead of falling through to the SPA index.html
+app.all('/api/*', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'مسار الواجهة البرمجية غير موجود.' });
+});
+
+// JSON body errors (malformed JSON, payload too large) -> clear Arabic JSON response instead of an HTML stack page
+app.use((err: any, req: Request, res: Response, next: NextFunction) => {
+  if (!req.path.startsWith('/api/') || res.headersSent) {
+    next(err);
+    return;
+  }
+  if (err?.type === 'entity.too.large' || err?.status === 413) {
+    res.status(413).json({ error: 'حجم الطلب يتجاوز الحد المسموح به (18 ميجابايت).' });
+    return;
+  }
+  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    res.status(400).json({ error: 'صيغة الطلب غير صالحة (JSON غير سليم).' });
+    return;
+  }
+  console.error('Unhandled API error:', err?.message || err);
+  res.status(500).json({ error: 'حدث خطأ غير متوقع في الخادم.' });
+});
+
 // Setup Vite dev middleware or serve production static files
 export async function startServer() {
   if (!isProd) {
@@ -1488,7 +1598,10 @@ export async function startServer() {
 }
 
 if (process.env.NODE_ENV !== 'test') {
-  startServer();
+  startServer().catch((err) => {
+    console.error('[صوت مصر] تعذر تشغيل الخادم:', err?.message || err);
+    process.exit(1);
+  });
 }
 
 export { app };

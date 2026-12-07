@@ -25,6 +25,27 @@ export function getStudioClientId(): string {
   }
 }
 
+/**
+ * Waits for `ms` milliseconds, rejecting early (and cleaning up its listener) if the caller aborts.
+ */
+function waitWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('تم إلغاء طلب التوليد أثناء الانتظار.'));
+      return;
+    }
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(new Error('تم إلغاء طلب التوليد أثناء الانتظار.'));
+    };
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 export interface SingleChunkTTSResponse {
   audioBase64: string;
   meta: TTSGenerationMeta;
@@ -141,17 +162,7 @@ export async function callSingleChunkServerTTS(
               ? `المحرك مشغول حالياً (احترام مهلة الانتظار ${retryAfterSec} ثانية)... إعادة محاولة (${attempt + 1}/${maxAttempts - 1})`
               : `جاري إعادة المحاولة تلقائياً بعد ${retryAfterSec} ثانية (${attempt + 1}/${maxAttempts - 1})...`
           );
-          await new Promise((resolve, reject) => {
-            const timer = window.setTimeout(resolve, waitMs);
-            options?.signal?.addEventListener(
-              'abort',
-              () => {
-                window.clearTimeout(timer);
-                reject(new Error('تم إلغاء طلب التوليد أثناء الانتظار.'));
-              },
-              { once: true }
-            );
-          });
+          await waitWithAbort(waitMs, options?.signal);
           continue;
         }
 
@@ -202,7 +213,7 @@ export async function callSingleChunkServerTTS(
         options?.onRetryStatus?.(
           `تأخر استجابة الشبكة... إعادة محاولة محدودة (${attempt + 1}/${maxAttempts - 1})...`
         );
-        await new Promise((resolve) => setTimeout(resolve, waitMs));
+        await waitWithAbort(waitMs, options?.signal);
         continue;
       }
 
