@@ -145,12 +145,7 @@ def main() -> None:
             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30,
         ).stdout or ""
         print("---- sd-server.log ----\n" + sd_log[-4000:])
-        if abi.startswith("arm64"):
-            raise
-        # The bundled sd-server is an arm64-only executable; an x86_64 CI emulator
-        # cannot be relied on to run it. Report it instead of failing the job.
-        print(f"::warning::Stable Diffusion engine not verified on {abi} emulator: {error}")
-        sd_code = f"unverified on {abi}"
+        raise RuntimeError(f"Stable Diffusion engine failed its Android runtime check on {abi}: {error}") from error
 
     meminfo = run(["adb", "shell", "dumpsys", "meminfo", PACKAGE], timeout=60)
     pss_match = re.search(r"TOTAL PSS:\s*(\d+)", meminfo)
