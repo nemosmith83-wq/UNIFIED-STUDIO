@@ -2,6 +2,26 @@
 
 تطبيق ويب عربي لتوليد الأداء الصوتي الفردي والحوار الدرامي متعدد الشخصيات بسبع فئات لهجات ولغات، مع أدوات تقريب خامة الصوت من عينة مرجعية عبر معالجة الإشارة الصوتية (DSP) ومكتبة حفظ محلية عبر IndexedDB.
 
+
+> هذا التطبيق جزء من مستودع **UNIFIED-STUDIO** ويقع في المجلد `apps/sawt-masr/`. خطة التنفيذ الأصلية من AI Studio محفوظة في [`docs/sawt-masr/IMPLEMENTATION_PLAN.md`](../../docs/sawt-masr/IMPLEMENTATION_PLAN.md).
+
+## التشغيل السريع داخل هذا المستودع
+
+المتطلبات: **Node.js 22** أو أحدث، و`npm`.
+
+```bash
+cd apps/sawt-masr
+npm ci                      # تثبيت الحزم من ملف القفل
+cp .env.example .env.local  # ثم ضع مفتاح Gemini في GEMINI_API_KEY
+npm run dev                 # يفتح الخادم على http://localhost:3000
+```
+
+- بدون مفتاح `GEMINI_API_KEY` تعمل الواجهة كاملة، لكن طلبات التوليد (الصوت، التدقيق، التفريغ...) تُرفض برسالة عربية واضحة تشرح كيفية إضافة المفتاح.
+- الفحوصات: `npm run lint` ثم `npm run build` ثم `npm run test:acceptance` (اختبارات القبول تعمل بالكامل بدون إنترنت وبدون مفتاح).
+- نسخة الإنتاج: `npm run build` ثم `NODE_ENV=production npm start`.
+- لا ترفع ملفات `.env` أو `.env.local` أبداً؛ هي مستثناة في `.gitignore`.
+- يعمل فحص تلقائي على GitHub Actions (`.github/workflows/sawt-masr.yml`) عند أي تعديل داخل `apps/sawt-masr/`.
+
 ## المتطلبات والتشغيل المحلي (باستخدام `npm`)
 
 يعتمد المشروع رسمياً على **`npm`** وملف القفل **`package-lock.json`**.

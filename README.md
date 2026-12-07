@@ -8,6 +8,8 @@ Integrated multi-agent AI system combining intelligent chat routing, image gener
 Intel i5-6300U (2.4GHz) | 8GB RAM | 100% Online
 ```
 
+> 🎙️ **صوت مصر (Sawt Masr)** — استوديو الأداء الصوتي والحوار الدرامي بالعربية: راجع [`apps/sawt-masr/README.md`](apps/sawt-masr/README.md) لطريقة التشغيل المحلي.
+
 ---
 
 ## 🎯 WHAT YOU GET
