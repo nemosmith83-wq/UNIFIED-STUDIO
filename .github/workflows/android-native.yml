@@ -382,17 +382,19 @@ jobs:
           text = hub.read_text(encoding="utf-8")
           old = "const defaultSdBaseUrl = 'http://127.0.0.1:7860';"
           new = "const defaultSdBaseUrl = 'http://127.0.0.1:8766';"
-          if old not in text:
-              raise SystemExit("Unified Hub SD base URL source not found")
-          hub.write_text(text.replace(old, new, 1), encoding="utf-8")
+          if new not in text:
+              if old not in text:
+                  raise SystemExit("Unified Hub SD base URL source not found")
+              hub.write_text(text.replace(old, new, 1), encoding="utf-8")
 
           ta = Path("frontend/unified-hub/ta/app.js")
           text = ta.read_text(encoding="utf-8")
           old = '|| "http://127.0.0.1:5000/api"'
           new = '|| "http://127.0.0.1:8765/api"'
-          if old not in text:
-              raise SystemExit("Unified Hub TA API base URL source not found")
-          ta.write_text(text.replace(old, new, 1), encoding="utf-8")
+          if new not in text:
+              if old not in text:
+                  raise SystemExit("Unified Hub TA API base URL source not found")
+              ta.write_text(text.replace(old, new, 1), encoding="utf-8")
 
           backend = Path("backend/server.py")
           text = backend.read_text(encoding="utf-8")
