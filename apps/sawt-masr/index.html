@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Suppress harmless HMR WebSocket disconnection errors in AI Studio iframe environment
+      (function() {
+        var origConsoleError = console.error;
+        console.error = function() {
+          var msg = arguments[0];
+          if (
+            (typeof msg === 'string' && (msg.indexOf('WebSocket') !== -1 || msg.indexOf('[vite]') !== -1)) ||
+            (msg && msg.message && (msg.message.indexOf('WebSocket') !== -1 || msg.message.indexOf('closed without opened') !== -1))
+          ) {
+            return;
+          }
+          return origConsoleError.apply(console, arguments);
+        };
+
+        window.addEventListener('error', function(e) {
+          if (
+            (e.message && (e.message.indexOf('WebSocket') !== -1 || e.message.indexOf('closed without opened') !== -1)) ||
+            (e.filename && e.filename.indexOf('@vite/client') !== -1) ||
+            (e.error && e.error.message && e.error.message.indexOf('WebSocket') !== -1)
+          ) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            return true;
+          }
+        }, true);
+
+        window.addEventListener('unhandledrejection', function(e) {
+          var reason = e.reason;
+          if (
+            (reason && reason.message && (reason.message.indexOf('WebSocket') !== -1 || reason.message.indexOf('closed without opened') !== -1)) ||
+            (reason && reason.stack && reason.stack.indexOf('@vite/client') !== -1)
+          ) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        }, true);
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Tajawal:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <title>Studio VO — توليد صوتي فائق الواقعية بأعرق اللهجات العربية</title>
+    <meta name="description" content="Studio VO — منصة تعليق صوتي عربي احترافية لتوليد الأصوات البشرية فائقة الواقعية باللهجات المصرية والسعودية والشامية والعراقية واليمنية واللبنانية والمغربية، مع استوديو الكتب الصوتية والبودكاست والتفريغ النصي." />
+    <meta property="og:title" content="Studio VO — توليد صوتي فائق الواقعية بأعرق اللهجات العربية" />
+    <meta property="og:description" content="منصة تعليق صوتي عربي احترافية بأعرق اللهجات العربية، مع 24+ معلقاً صوتياً واستوديوهات الكتب الصوتية والبودكاست والتفريغ النصي." />
+    <meta name="theme-color" content="#070B19" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Studio VO" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  </head>
+  <body class="bg-[#070B19] text-slate-100 antialiased selection:bg-indigo-500/30 selection:text-cyan-200">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
