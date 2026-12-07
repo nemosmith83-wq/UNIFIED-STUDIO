@@ -184,10 +184,13 @@ jobs:
           old = r"(?<=[.!?؟।\n])+"
           new = r"(?<=[.!?؟।\n])"
           count = text.count(old)
-          if count != 1:
-              raise SystemExit(f"Expected exactly one invalid XTTS lookbehind, found {count}")
-          target.write_text(text.replace(old, new, 1), encoding="utf-8")
-          print("Patched XTTS sentence split regex.")
+          if count == 0 and new in text:
+              print("XTTS sentence split regex already patched.")
+          elif count == 1:
+              target.write_text(text.replace(old, new, 1), encoding="utf-8")
+              print("Patched XTTS sentence split regex.")
+          else:
+              raise SystemExit(f"Expected one invalid XTTS lookbehind or an already patched page, found {count}")
           PY
           # The v16 launcher embeds a second copy of the XTTS studio inside its
           # base64 studio bundle; repair the same invalid lookbehind there.
@@ -208,11 +211,14 @@ jobs:
               if isinstance(html, str) and old in html:
                   fixed += html.count(old)
                   studio["html"] = html.replace(old, new)
-          if fixed != 1:
-              raise SystemExit(f"Expected one invalid lookbehind in the embedded XTTS studio, found {fixed}")
-          encoded = base64.b64encode(json.dumps(studios, ensure_ascii=False).encode("utf-8")).decode("ascii")
-          page.write_text(text[:match.start(1)] + encoded + text[match.end(1):], encoding="utf-8")
-          print("Patched embedded XTTS regex in new-era/index.html.")
+          if fixed > 1:
+              raise SystemExit(f"Expected at most one invalid lookbehind in the embedded XTTS studio, found {fixed}")
+          if fixed == 1:
+              encoded = base64.b64encode(json.dumps(studios, ensure_ascii=False).encode("utf-8")).decode("ascii")
+              page.write_text(text[:match.start(1)] + encoded + text[match.end(1):], encoding="utf-8")
+              print("Patched embedded XTTS regex in new-era/index.html.")
+          else:
+              print("Embedded XTTS regex already patched.")
           PY
           # The clothing landing page reads an undefined "translations" object in
           # its product, newsletter and contact handlers; expose its copy table.
@@ -222,16 +228,19 @@ jobs:
           text = page.read_text(encoding="utf-8")
           a = "  const selectors = {"
           b = "const nav = document.getElementById('mainNav');"
-          if text.count(a) != 1 or text.count(b) != 1 or "window.__maCopy" in text:
-              raise SystemExit("Unexpected layout in the clothing landing page")
-          shim = (
-              "const translations = new Proxy({}, {get: (_, lang) => Object.assign("
-              "{productMessage: '', formNote: '', toastNewsletter: lang === 'ar' ? 'شكرًا لاشتراكك!' : 'Thanks for subscribing!'}, "
-              "(window.__maCopy || {})[lang] || (window.__maCopy || {}).en || {})});\n"
-          )
-          text = text.replace(a, "  window.__maCopy = copy;\n" + a, 1).replace(b, shim + b, 1)
-          page.write_text(text, encoding="utf-8")
-          print("Defined translations for the clothing landing page.")
+          if "window.__maCopy = copy;" in text and "const translations = new Proxy" in text:
+              print("Clothing translations already defined.")
+          else:
+              if text.count(a) != 1 or text.count(b) != 1 or "window.__maCopy" in text:
+                  raise SystemExit("Unexpected layout in the clothing landing page")
+              shim = (
+                  "const translations = new Proxy({}, {get: (_, lang) => Object.assign("
+                  "{productMessage: '', formNote: '', toastNewsletter: lang === 'ar' ? 'شكرًا لاشتراكك!' : 'Thanks for subscribing!'}, "
+                  "(window.__maCopy || {})[lang] || (window.__maCopy || {}).en || {})});\n"
+              )
+              text = text.replace(a, "  window.__maCopy = copy;\n" + a, 1).replace(b, shim + b, 1)
+              page.write_text(text, encoding="utf-8")
+              print("Defined translations for the clothing landing page.")
           PY
           # Define the Scissors icon used by the Comics Studio in all staged copies.
           python - <<'PY'
@@ -244,12 +253,12 @@ jobs:
           definition = """const Scissors = makeIcon('<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><path d="M14.8 14.8 20 20"/>'); const User = makeIcon('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'); const AlignCenter = makeIcon('<path d="M3 6h18M6 10h12M3 14h18M6 18h12"/>'); const AlignLeft = makeIcon('<path d="M3 6h18M3 10h12M3 14h18M3 18h12"/>'); const AlignRight = makeIcon('<path d="M3 6h18M9 10h12M3 14h18M9 18h12"/>'); const ArrowDown = makeIcon('<path d="M12 5v14M19 12l-7 7-7-7"/>'); const ArrowUp = makeIcon('<path d="M12 19V5M5 12l7-7 7 7"/>'); const Bold = makeIcon('<path d="M6 4h7a4 4 0 0 1 0 8H6z"/><path d="M6 12h8a4 4 0 0 1 0 8H6z"/>'); const Cloud = makeIcon('<path d="M20 16.2A4.5 4.5 0 0 0 18 7.7 6 6 0 0 0 6.2 9.5 4.5 4.5 0 0 0 7 18h12"/>'); const FileSpreadsheet = makeIcon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h8M12 13v4"/>'); const Italic = makeIcon('<path d="M19 4h-9M14 20H5M15 4 9 20"/>'); const PlusCircle = makeIcon('<circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/>'); const Settings = makeIcon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-1.7 2.9-.2-.1a1.7 1.7 0 0 0-1.8-.2 1.7 1.7 0 0 0-1 1.5v.2h-3.4v-.2a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.2l-.2.1L7 17l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H5.7v-3.4h.2a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9L7 7.6l1.7-2.9.2.1a1.7 1.7 0 0 0 1.8.2 1.7 1.7 0 0 0 1-1.5v-.2h3.4v.2a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.2l.2-.1 1.7 2.9-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.5 1h.2V14h-.2a1.7 1.7 0 0 0-1.5 1z"/>');"""
           for page in targets:
               text = page.read_text(encoding="utf-8")
+              if "const Scissors = makeIcon(" in text:
+                  continue
               if text.count(anchor) != 1:
                   raise SystemExit(f"Expected one icon insertion point in {page}")
-              if "const Scissors = makeIcon(" in text:
-                  raise SystemExit(f"Scissors icon already defined in {page}")
               page.write_text(text.replace(anchor, anchor + "\n" + definition, 1), encoding="utf-8")
-          print("Added missing Scissors icon to all 3 Comics Studio copies.")
+          print("Ensured missing Scissors icon in all Comics Studio copies.")
           PY
           python - <<'PY'
           import subprocess, tempfile
