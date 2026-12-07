@@ -83,7 +83,7 @@ jobs:
           patchelf --set-rpath '$ORIGIN' "$BIN"
 
           readelf -h "$BIN" | grep -F "AArch64"
-          readelf -d "$BIN" | grep -F 'RUNPATH.*\$ORIGIN'
+          readelf -d "$BIN" | grep -F '$ORIGIN'
           readelf -d "$BIN" | grep -F "libsdserver_cxx.so"
           ! readelf -d "$BIN" | grep -F "libc++_shared.so"
 
