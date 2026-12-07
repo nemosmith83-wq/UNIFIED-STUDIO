@@ -97,37 +97,72 @@ jobs:
           file "$DEST/libsd-server.so" "$DEST/libsdserver_cxx.so"
           sha256sum "$DEST"/*.so
 
+      - name: Download last built APK as offline frontend fallback
+        id: previous_frontend_artifact
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: unified-studio-native-android-arm64-final-47868148915-1
+          path: previous-verified-apk
+          run-id: 47868148915
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract offline frontend fallback
+        if: steps.previous_frontend_artifact.outcome == 'success'
+        run: |
+          set -euo pipefail
+          APK="$(find previous-verified-apk -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          mkdir -p previous-verified-frontend
+          unzip -q "$APK" 'assets/frontend/*' -d previous-verified-frontend
+          test -s previous-verified-frontend/assets/frontend/new-era/index.html
+          test -s previous-verified-frontend/assets/frontend/new-era/tools/PromptVault-Pro-Ultimate-Bilingual-v13-RVC-Integrated.html
+          echo "Extracted the last built frontend for use while Floot CDN files are unavailable."
       - name: Stage integrated Unified Hub and The New Era tools into native APK
         run: |
           set -euo pipefail
-          # Reconstruct the corrected Unified Studio 1.2.0 source package.
-          curl --fail --location --retry 4 --retry-all-errors --output source.part1 "https://nemo1sthelper.floot.app/_cdn/static/3de974b1-9d06-4f29-a946-34cf4b63d691-UVS_Fadel_1_2_0_final.part1"
-          curl --fail --location --retry 4 --retry-all-errors --output source.part2 "https://nemo1sthelper.floot.app/_cdn/static/437013db-f86d-4bf7-9233-309ccd7d73f9-UVS_Fadel_1_2_0_final.part2"
-          cat source.part1 source.part2 > integrated-source.zip
-          echo "50b57a61b2d6ce692e84334b4525c88ab1fb4d231a689d2cf3f8ffaf4fbd02b3  integrated-source.zip" | sha256sum --check
-          unzip -t integrated-source.zip
-          mkdir -p integrated-source
-          unzip -q integrated-source.zip -d integrated-source
-          PROJECT="integrated-source/Unified_Vision_Studio_FadeL_Integrated_Source_1.2.0"
-          HUB_SOURCE="$PROJECT/app/src/main/assets/frontend/unified-hub"
-          test -s "$HUB_SOURCE/index.html"
-          rm -rf frontend/unified-hub
-          mkdir -p frontend/unified-hub
-          cp -a "$HUB_SOURCE/." frontend/unified-hub/
-
-          # Stage the v16 PWA and the complete supplemental tools/resources pack.
+          # Prefer the last built frontend while Floot pauses public files; use source archives when available.
           cp frontend/new-era/unified-launcher.html /tmp/fadel-unified-launcher.html
           NEWERA="frontend/new-era"
-          mkdir -p "$NEWERA"
-          curl --fail --location --retry 4 --retry-all-errors --output new-era-v16.zip "https://nemo1sthelper.floot.app/_cdn/static/39c5ed47-f0fc-40dd-bdc8-8b23c5ea43ab-UVS_Fadel_v16_source.zip"
-          unzip -t new-era-v16.zip
-          unzip -q new-era-v16.zip -d "$NEWERA"
-          curl --fail --location --connect-timeout 20 --max-time 300 --retry 4 --retry-delay 5 --retry-all-errors --output new-era-tools.zip "https://fadel0newera.floot.app/_cdn/static/a96bfed9-8df1-45f0-9451-8166d5336b6a-the_new_era_unified_tools.zip"
-          echo "a8bd765b2d17da1f0df61b346020aea75077847b0d9db41f7e70a5347ec3ca43  new-era-tools.zip" | sha256sum --check
-          unzip -t new-era-tools.zip
-          unzip -q new-era-tools.zip -d "$NEWERA"
+          if [ -s previous-verified-frontend/assets/frontend/new-era/index.html ]; then
+            rm -rf frontend
+            mkdir -p frontend
+            cp -a previous-verified-frontend/assets/frontend/. frontend/
+            echo "Using frontend assets extracted from the last built APK."
+          else
+            # Reconstruct the corrected Unified Studio 1.2.0 source package.
+            curl --fail --location --retry 4 --retry-all-errors --output source.part1 "https://nemo1sthelper.floot.app/_cdn/static/3de974b1-9d06-4f29-a946-34cf4b63d691-UVS_Fadel_1_2_0_final.part1"
+            curl --fail --location --retry 4 --retry-all-errors --output source.part2 "https://nemo1sthelper.floot.app/_cdn/static/437013db-f86d-4bf7-9233-309ccd7d73f9-UVS_Fadel_1_2_0_final.part2"
+            cat source.part1 source.part2 > integrated-source.zip
+            echo "50b57a61b2d6ce692e84334b4525c88ab1fb4d231a689d2cf3f8ffaf4fbd02b3  integrated-source.zip" | sha256sum --check
+            unzip -t integrated-source.zip
+            mkdir -p integrated-source
+            unzip -q integrated-source.zip -d integrated-source
+            PROJECT="integrated-source/Unified_Vision_Studio_FadeL_Integrated_Source_1.2.0"
+            HUB_SOURCE="$PROJECT/app/src/main/assets/frontend/unified-hub"
+            test -s "$HUB_SOURCE/index.html"
+            rm -rf frontend/unified-hub
+            mkdir -p frontend/unified-hub
+            cp -a "$HUB_SOURCE/." frontend/unified-hub/
+  
+            # Stage the v16 PWA and the complete supplemental tools/resources pack.
+            cp frontend/new-era/unified-launcher.html /tmp/fadel-unified-launcher.html
+            NEWERA="frontend/new-era"
+            mkdir -p "$NEWERA"
+            curl --fail --location --retry 4 --retry-all-errors --output new-era-v16.zip "https://nemo1sthelper.floot.app/_cdn/static/39c5ed47-f0fc-40dd-bdc8-8b23c5ea43ab-UVS_Fadel_v16_source.zip"
+            unzip -t new-era-v16.zip
+            unzip -q new-era-v16.zip -d "$NEWERA"
+            curl --fail --location --connect-timeout 20 --max-time 300 --retry 4 --retry-delay 5 --retry-all-errors --output new-era-tools.zip "https://fadel0newera.floot.app/_cdn/static/a96bfed9-8df1-45f0-9451-8166d5336b6a-the_new_era_unified_tools.zip"
+            echo "a8bd765b2d17da1f0df61b346020aea75077847b0d9db41f7e70a5347ec3ca43  new-era-tools.zip" | sha256sum --check
+            unzip -t new-era-tools.zip
+            unzip -q new-era-tools.zip -d "$NEWERA"
+            python - <<'PY'
+            from pathlib import Path
+          fi
+          NEWERA="frontend/new-era"
           python - <<'PY'
           from pathlib import Path
+          page = Path("frontend/new-era/tools/PromptVault-Pro-Ultimate-Bilingual-v13-RVC-Integrated.html")
           page = Path("frontend/new-era/tools/PromptVault-Pro-Ultimate-Bilingual-v13-RVC-Integrated.html")
           if page.is_file():
               lines = page.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -150,11 +185,15 @@ jobs:
           from pathlib import Path
           page = Path("frontend/new-era/tools/PromptVault-Pro-Ultimate-Bilingual-v13-RVC-Integrated.html")
           text = page.read_text(encoding="utf-8")
-          old = '    state.activeCategory="RVC Voice Lab";\n    saveState();\n    renderCategories();\n    renderSubtabs();\n    renderPrompts();'
+          old_variants = [
+              '    state.activeCategory="RVC Voice Lab";\n    saveState();\n    renderCategories();\n    renderSubtabs();\n    renderPrompts();',
+              '    state.activeCategory="RVC Voice Lab";\n    saveState();\n    renderCategories();\n    renderSubcategories();\n    renderPrompts();',
+          ]
           new = '    state.activeCategory="RVC Voice Lab";\n    state.activeSubcategory=Object.keys(CATEGORIES[state.activeCategory].subcategories)[0];\n    saveState();\n    renderCategories();\n    renderSubcategories();\n    renderMain();'
-          if text.count(old) != 1:
-              raise SystemExit(f"Expected one stale RVC quick-button handler, found {text.count(old)}")
-          page.write_text(text.replace(old, new, 1), encoding="utf-8")
+          matches = [old for old in old_variants if text.count(old) == 1]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected one stale RVC quick-button handler variant, got {len(matches)}")
+          page.write_text(text.replace(matches[0], new, 1), encoding="utf-8")
           print("Fixed RVC quick button category, subcategory, and renderer flow.")
           PY
           # Repair the invalid quantified lookbehind in the bundled bilingual XTTS tool,
