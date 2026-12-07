@@ -45,6 +45,7 @@ jobs:
         with:
           gradle-version: "8.13"
 
+      # Re-run the build to package the supplied novels archive.
       - name: Download and reconstruct corrected integrated 1.2.0 source
         run: |
           set -euo pipefail
