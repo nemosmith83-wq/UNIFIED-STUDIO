@@ -151,7 +151,7 @@ jobs:
           page = Path("frontend/new-era/tools/PromptVault-Pro-Ultimate-Bilingual-v13-RVC-Integrated.html")
           text = page.read_text(encoding="utf-8")
           old = '    state.activeCategory="RVC Voice Lab";\n    saveState();\n    renderCategories();\n    renderSubtabs();\n    renderPrompts();'
-          new = '    state.activeCategory="RVC Voice Lab";\\n    state.activeSubcategory=Object.keys(CATEGORIES[state.activeCategory].subcategories)[0];\\n    saveState();\\n    renderCategories();\\n    renderSubcategories();\\n    renderMain();'
+          new = '    state.activeCategory="RVC Voice Lab";\n    state.activeSubcategory=Object.keys(CATEGORIES[state.activeCategory].subcategories)[0];\n    saveState();\n    renderCategories();\n    renderSubcategories();\n    renderMain();'
           if text.count(old) != 1:
               raise SystemExit(f"Expected one stale RVC quick-button handler, found {text.count(old)}")
           page.write_text(text.replace(old, new, 1), encoding="utf-8")
