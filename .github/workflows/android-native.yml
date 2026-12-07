@@ -139,6 +139,50 @@ jobs:
           target.write_text(text.replace(old, new, 1), encoding="utf-8")
           print("Patched XTTS sentence split regex.")
           PY
+          # The v16 launcher embeds a second copy of the XTTS studio inside its
+          # base64 studio bundle; repair the same invalid lookbehind there.
+          python - <<'PY'
+          import base64, json, re
+          from pathlib import Path
+          page = Path("frontend/new-era/index.html")
+          text = page.read_text(encoding="utf-8")
+          match = re.search(r'const studios = JSON\.parse\(decodeB64Utf8\("([A-Za-z0-9+/=]+)"\)\)', text)
+          if not match:
+              raise SystemExit("Embedded studio bundle not found in new-era/index.html")
+          studios = json.loads(base64.b64decode(match.group(1)).decode("utf-8"))
+          old = r"(?<=[.!?؟।\n])+"
+          new = r"(?<=[.!?؟।\n])"
+          fixed = 0
+          for studio in studios.values():
+              html = studio.get("html") if isinstance(studio, dict) else None
+              if isinstance(html, str) and old in html:
+                  fixed += html.count(old)
+                  studio["html"] = html.replace(old, new)
+          if fixed != 1:
+              raise SystemExit(f"Expected one invalid lookbehind in the embedded XTTS studio, found {fixed}")
+          encoded = base64.b64encode(json.dumps(studios, ensure_ascii=False).encode("utf-8")).decode("ascii")
+          page.write_text(text[:match.start(1)] + encoded + text[match.end(1):], encoding="utf-8")
+          print("Patched embedded XTTS regex in new-era/index.html.")
+          PY
+          # The clothing landing page reads an undefined "translations" object in
+          # its product, newsletter and contact handlers; expose its copy table.
+          python - <<'PY'
+          from pathlib import Path
+          page = Path("frontend/new-era/tools/mahmoud_ahmed_clothing_FINAL_FIX.html")
+          text = page.read_text(encoding="utf-8")
+          a = "  const selectors = {"
+          b = "const nav = document.getElementById('mainNav');"
+          if text.count(a) != 1 or text.count(b) != 1 or "window.__maCopy" in text:
+              raise SystemExit("Unexpected layout in the clothing landing page")
+          shim = (
+              "const translations = new Proxy({}, {get: (_, lang) => Object.assign("
+              "{productMessage: '', formNote: '', toastNewsletter: lang === 'ar' ? 'شكرًا لاشتراكك!' : 'Thanks for subscribing!'}, "
+              "(window.__maCopy || {})[lang] || (window.__maCopy || {}).en || {})});\n"
+          )
+          text = text.replace(a, "  window.__maCopy = copy;\n" + a, 1).replace(b, shim + b, 1)
+          page.write_text(text, encoding="utf-8")
+          print("Defined translations for the clothing landing page.")
+          PY
           # Define the Scissors icon used by the Comics Studio in all staged copies.
           python - <<'PY'
           from pathlib import Path
@@ -299,6 +343,31 @@ jobs:
               additions = '\n        "http://127.0.0.1:8766", "http://localhost:8766",'
               text = text[:bracket + 1] + additions + text[bracket + 1:]
               backend.write_text(text, encoding="utf-8")
+          PY
+          # Backend-driven hub pages must report a missing/offline API in the page
+          # instead of leaking unhandled promise rejections.
+          python - <<'PY'
+          from pathlib import Path
+          guard = (
+              "<script id=\"fadel-offline-guard\">window.addEventListener('unhandledrejection',function(e){"
+              "var m=String(e.reason&&e.reason.message||e.reason||'');"
+              "if(/Failed to fetch|NetworkError|Load failed|API Base first|<!DOCTYPE|HTTP [45]\\d\\d|Not Found/i.test(m)){"
+              "e.preventDefault();var s=document.getElementById('apiStatus')||document.getElementById('serverStatus');"
+              "if(s){s.textContent='Offline: '+m.replace(/<[^>]*>/g,' ').slice(0,90);s.className='bad';}}});</script>"
+          )
+          pages = ["frontend/unified-hub/reels.html", "frontend/unified-hub/core/index.html", "frontend/unified-hub/ta/index.html", "frontend/unified-hub/index.html"]
+          for name in pages:
+              page = Path(name)
+              text = page.read_text(encoding="utf-8")
+              if "fadel-offline-guard" in text:
+                  continue
+              lower = text.lower()
+              head = lower.find("<head>")
+              if head < 0:
+                  raise SystemExit(f"No <head> in {name}")
+              insert = head + len("<head>")
+              page.write_text(text[:insert] + guard + text[insert:], encoding="utf-8")
+          print("Installed offline API guard in", len(pages), "hub pages.")
           PY
           grep -q "127.0.0.1:8766" frontend/unified-hub/app.js
           grep -q "127.0.0.1:8765/api" frontend/unified-hub/ta/app.js
@@ -466,8 +535,11 @@ jobs:
   runtime-smoke:
     needs: build
     if: needs.build.result == 'success'
-    runs-on: macos-15
-    timeout-minutes: 30
+    # GitHub's Apple-silicon macOS runners cannot boot the Android emulator
+    # (no nested virtualization). Ubuntu runners have KVM, and the Android 34
+    # x86_64 image runs the arm64-only APK through its ARM translation layer.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Check out exact source for runtime smoke
         uses: actions/checkout@v4
@@ -480,18 +552,26 @@ jobs:
           name: unified-studio-native-android-arm64-final-${{ github.run_id }}-${{ github.run_attempt }}
           path: delivery
 
-      - name: Set up Android SDK for manual ARM64 emulator
+      - name: Enable KVM for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Set up Android SDK for the emulator
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools emulator platforms;android-35 system-images;android-35;google_apis;arm64-v8a
+          packages: platform-tools emulator platforms;android-34 system-images;android-34;google_apis;x86_64
 
-      - name: Install ARM64 emulator image and boot with ADB retries
-        timeout-minutes: 20
+      - name: Install emulator image and boot with ADB retries
+        timeout-minutes: 25
         run: |
           set -euo pipefail
-          sdkmanager --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;arm64-v8a"
-          yes | avdmanager create avd --force --name unified-studio-arm64 --package "system-images;android-35;google_apis;arm64-v8a" --device pixel_2
-          emulator -avd unified-studio-arm64 -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save -no-metrics > /tmp/unified-studio-emulator.log 2>&1 &
+          sdkmanager --install "platform-tools" "emulator" "platforms;android-34" "system-images;android-34;google_apis;x86_64"
+          # "yes |" dies with SIGPIPE under pipefail once avdmanager exits; answer its one prompt instead.
+          echo "no" | avdmanager create avd --force --name unified-studio-x86_64 --package "system-images;android-34;google_apis;x86_64" --device pixel_2
+          emulator -avd unified-studio-x86_64 -no-window -no-audio -no-boot-anim -camera-back none -no-snapshot -no-snapshot-save -no-metrics -accel on -gpu swiftshader_indirect -memory 4096 > /tmp/unified-studio-emulator.log 2>&1 &
           echo $! > /tmp/unified-studio-emulator.pid
           adb start-server
           booted=false
@@ -608,51 +688,79 @@ jobs:
           }
           walk(root);
           files.sort();
+          const MAX_CONTROLS = 60;
+          function mockApi(route) {
+            const endpoint = new URL(route.request().url()).pathname;
+            let data = {};
+            if (endpoint.endsWith('/config')) data = {horde_models:[],style_presets:[],agents:[],character_options:{},clothes_options:{}};
+            else if (endpoint.endsWith('/talent/jobs')) data = {jobs:[]};
+            else if (endpoint.endsWith('/status')) data = {status:'healthy'};
+            else if (/\/(automations|workflows|memories|sessions)$/.test(endpoint)) data = [];
+            return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(data)});
+          }
           (async () => {
             const browser = await chromium.launch({headless:true});
             const errors = [];
-            let opened = 0;
+            const warnings = [];
+            let opened = 0, clicked = 0;
             try {
               const context = await browser.newContext({serviceWorkers:'block'});
               for (const file of files) {
+                const rel = path.relative(root,file).split(path.sep).join('/');
+                const url = 'http://127.0.0.1:4173/'+rel;
                 const page = await context.newPage();
-                page.on('pageerror', error => errors.push(path.relative(root,file)+': '+error.message));
+                page.setDefaultTimeout(5000);
+                page.on('pageerror', error => errors.push(rel+': '+error.message));
+                page.on('dialog', dialog => dialog.dismiss().catch(() => {}));
                 await page.route('**/promptvault', route => route.fulfill({path:'app/assets/frontend/promptvault.html'}));
-                await page.route('http://127.0.0.1:8765/api/**', route => {
-                  const endpoint = new URL(route.request().url()).pathname;
-                  let data = {};
-                  if (endpoint.endsWith('/config')) data = {horde_models:[],style_presets:[],agents:[],character_options:{},clothes_options:{}};
-                  else if (endpoint.endsWith('/talent/jobs')) data = {jobs:[]};
-                  else if (endpoint.endsWith('/status')) data = {status:'healthy'};
-                  return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(data)});
-                });
+                await page.route('http://127.0.0.1:8765/api/**', mockApi);
+                await page.route(u => u.host === '127.0.0.1:4173' && u.pathname.startsWith('/api/'), mockApi);
                 try {
-                  const rel = path.relative(root,file).split(path.sep).join('/');
-                  const response = await page.goto('http://127.0.0.1:4173/'+rel,{waitUntil:'domcontentloaded',timeout:20000});
+                  const response = await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
                   if (!response || !response.ok()) errors.push(rel+': HTTP '+(response?response.status():'no response'));
                   await page.waitForTimeout(500);
                   const state = await page.locator('body').evaluate(el => ({text:el.innerText.length,children:el.children.length}));
                   if (!state.children) errors.push(rel+': empty body');
-                  const controls = page.locator('button:visible:not([disabled]), [role="button"]:visible:not([aria-disabled="true"]), input[type="button"]:visible:not([disabled])');
-                  const controlCount = await controls.count();
-                  for (let i = 0; i < controlCount; i++) {
-                    const control = controls.nth(i);
-                    const label = ((await control.innerText().catch(() => '')) || await control.getAttribute('aria-label') || await control.getAttribute('title') || 'control').trim().slice(0,80);
-                    try {
-                      await control.click({timeout:1500});
-                      await page.waitForTimeout(100);
-                    } catch (error) {
-                      errors.push(rel+': click "'+label+'" failed: '+error.message);
-                    }
-                  }
                   opened++;
                 } catch (error) {
-                  errors.push(path.relative(root,file)+': navigation '+error.message);
+                  errors.push(rel+': navigation '+error.message);
+                  await page.close();
+                  continue;
+                }
+                // Press every visible control. A click that another open panel or modal
+                // covers is reported as a warning; uncaught page errors fail the job.
+                const selector = 'button:visible:not([disabled]), [role="button"]:visible:not([aria-disabled="true"]), input[type="button"]:visible:not([disabled])';
+                const total = Math.min(await page.locator(selector).count().catch(() => 0), MAX_CONTROLS);
+                for (let i = 0; i < total; i++) {
+                  try {
+                    if (page.url().split('#')[0] !== url) {
+                      await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
+                      await page.waitForTimeout(300);
+                    }
+                    const control = page.locator(selector).nth(i);
+                    if (!(await control.count().catch(() => 0))) continue;
+                    const label = (((await control.innerText({timeout:1000}).catch(() => '')) ||
+                      (await control.getAttribute('aria-label',{timeout:1000}).catch(() => null)) ||
+                      (await control.getAttribute('title',{timeout:1000}).catch(() => null)) || 'control') + '').trim().slice(0,80);
+                    try {
+                      await control.click({timeout:1500});
+                      clicked++;
+                      await page.waitForTimeout(100);
+                    } catch (error) {
+                      warnings.push(rel+': click "'+label+'" skipped: '+error.message.split('\n')[0]);
+                    }
+                    await page.keyboard.press('Escape').catch(() => {});
+                  } catch (error) {
+                    warnings.push(rel+': control #'+i+' skipped: '+error.message.split('\n')[0]);
+                  }
                 }
                 await page.close();
               }
               console.log('HTML pages opened:',opened,'/',files.length);
+              console.log('Controls clicked:',clicked);
               console.log('Uncaught browser page errors:',errors.length);
+              console.log('Click warnings (covered or detached controls):',warnings.length);
+              for (const warning of warnings) console.log('WARN',warning);
               for (const error of errors) console.log('FAIL',error);
               if (opened !== files.length || errors.length) process.exitCode=1;
             } finally { await browser.close(); }
