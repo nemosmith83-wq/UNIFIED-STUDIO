@@ -601,7 +601,13 @@ jobs:
             exit 1
           fi
           adb -s emulator-5554 shell input keyevent 82
-          python3 .github/android_runtime_smoke.py
+          python3 .github/android_runtime_smoke.py || {
+            echo '--- sd-server startup log from app sandbox ---'
+            adb shell run-as com.unifiedstudio.localsd cat files/sd-server.log 2>&1 || true
+            echo '--- recent Android engine and app errors ---'
+            adb logcat -d -t 3000 | grep -E 'sd-server|llama|UnifiedStudio|linker|FATAL|Fatal signal' | tail -n 400 || true
+            exit 1
+          }
       - name: Upload ARM64 runtime diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -698,7 +704,6 @@ jobs:
           }
           walk(root);
           files.sort();
-          const MAX_CONTROLS = 60;
           function mockApi(route) {
             const endpoint = new URL(route.request().url()).pathname;
             let data = {};
@@ -739,8 +744,8 @@ jobs:
                 }
                 // Press every visible control. A click that another open panel or modal
                 // covers is reported as a warning; uncaught page errors fail the job.
-                const selector = 'button:visible:not([disabled]), [role="button"]:visible:not([aria-disabled="true"]), input[type="button"]:visible:not([disabled])';
-                const total = Math.min(await page.locator(selector).count().catch(() => 0), MAX_CONTROLS);
+                const selector = 'button:visible:not([disabled]), [role="button"]:visible:not([aria-disabled="true"]), input[type="button"]:visible:not([disabled]), input[type="submit"]:visible:not([disabled]), [onclick]:visible, a[href^="#"]:visible, a[href^="/"]:visible';
+                const total = await page.locator(selector).count().catch(() => 0);
                 for (let i = 0; i < total; i++) {
                   try {
                     if (page.url().split('#')[0] !== url) {
@@ -753,11 +758,19 @@ jobs:
                       (await control.getAttribute('aria-label',{timeout:1000}).catch(() => null)) ||
                       (await control.getAttribute('title',{timeout:1000}).catch(() => null)) || 'control') + '').trim().slice(0,80);
                     try {
+                      await control.scrollIntoViewIfNeeded({timeout:1500}).catch(() => {});
                       await control.click({timeout:1500});
                       clicked++;
                       await page.waitForTimeout(100);
                     } catch (error) {
-                      warnings.push(rel+': click "'+label+'" skipped: '+error.message.split('\n')[0]);
+                      try {
+                        await control.click({timeout:1500,force:true});
+                        clicked++;
+                        warnings.push(rel+': click "'+label+'" required forced delivery');
+                        await page.waitForTimeout(100);
+                      } catch (forcedError) {
+                        warnings.push(rel+': click "'+label+'" could not be delivered: '+forcedError.message.split('\n')[0]);
+                      }
                     }
                     await page.keyboard.press('Escape').catch(() => {});
                   } catch (error) {
@@ -767,7 +780,7 @@ jobs:
                 await page.close();
               }
               console.log('HTML pages opened:',opened,'/',files.length);
-              console.log('Controls clicked:',clicked);
+              console.log('Clickable controls clicked:',clicked,'/',files.length?'all discovered per page':'0');
               console.log('Uncaught browser page errors:',errors.length);
               console.log('Click warnings (covered or detached controls):',warnings.length);
               for (const warning of warnings) console.log('WARN',warning);
