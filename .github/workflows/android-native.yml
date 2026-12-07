@@ -79,8 +79,11 @@ jobs:
           if readelf -d "$BIN" | grep -Fq "libc++_shared.so"; then
             patchelf --replace-needed libc++_shared.so libsdserver_cxx.so "$BIN"
           fi
+          # Resolve the bundled C++ runtime next to the executable under Android's linker namespace.
+          patchelf --set-rpath '$ORIGIN' "$BIN"
 
           readelf -h "$BIN" | grep -F "AArch64"
+          readelf -d "$BIN" | grep -F 'RUNPATH.*\$ORIGIN'
           readelf -d "$BIN" | grep -F "libsdserver_cxx.so"
           ! readelf -d "$BIN" | grep -F "libc++_shared.so"
 
@@ -764,12 +767,21 @@ jobs:
                       await page.waitForTimeout(100);
                     } catch (error) {
                       try {
-                        await control.click({timeout:1500,force:true});
+                        await control.evaluate(el => el.click(), null, {timeout:1500});
                         clicked++;
-                        warnings.push(rel+': click "'+label+'" required forced delivery');
+                        warnings.push(rel+': click "'+label+'" dispatched through its DOM handler');
                         await page.waitForTimeout(100);
-                      } catch (forcedError) {
-                        warnings.push(rel+': click "'+label+'" could not be delivered: '+forcedError.message.split('\n')[0]);
+                      } catch (dispatchError) {
+                        try {
+                          await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});
+                          await page.waitForTimeout(300);
+                          await page.locator(selector).nth(i).evaluate(el => el.click(), null, {timeout:1500});
+                          clicked++;
+                          warnings.push(rel+': click "'+label+'" retried after page reset');
+                          await page.waitForTimeout(100);
+                        } catch (retryError) {
+                          warnings.push(rel+': click "'+label+'" could not be delivered: '+retryError.message.split('\n')[0]);
+                        }
                       }
                     }
                     await page.keyboard.press('Escape').catch(() => {});
