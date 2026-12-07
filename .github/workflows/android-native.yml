@@ -122,7 +122,7 @@ jobs:
           curl --fail --location --retry 4 --retry-all-errors --output new-era-v16.zip "https://nemo1sthelper.floot.app/_cdn/static/39c5ed47-f0fc-40dd-bdc8-8b23c5ea43ab-UVS_Fadel_v16_source.zip"
           unzip -t new-era-v16.zip
           unzip -q new-era-v16.zip -d "$NEWERA"
-          curl --fail --location --retry 4 --retry-all-errors --output new-era-tools.zip "https://fadel0newera.floot.app/_cdn/static/a96bfed9-8df1-45f0-9451-8166d5336b6a-the_new_era_unified_tools.zip"
+          curl --fail --location --connect-timeout 20 --max-time 300 --retry 4 --retry-delay 5 --retry-all-errors --output new-era-tools.zip "https://fadel0newera.floot.app/_cdn/static/a96bfed9-8df1-45f0-9451-8166d5336b6a-the_new_era_unified_tools.zip"
           echo "a8bd765b2d17da1f0df61b346020aea75077847b0d9db41f7e70a5347ec3ca43  new-era-tools.zip" | sha256sum --check
           unzip -t new-era-tools.zip
           unzip -q new-era-tools.zip -d "$NEWERA"
