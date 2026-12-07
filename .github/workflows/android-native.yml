@@ -341,8 +341,10 @@ jobs:
               if count:
                   page.write_text(updated, encoding="utf-8")
                   removed += count
-          if removed != 8:
-              raise SystemExit(f"Expected 8 optional uvs-core.js references, removed {removed}")
+          remaining = [str(page) for page in tools.rglob("*.html") if pattern.search(page.read_text(encoding="utf-8"))]
+          if removed not in (0, 8) or remaining:
+              raise SystemExit(f"Expected 8 references removed or none already present; removed {removed}, remaining {remaining[:5]}")
+          print("Removed 8 optional uvs-core.js references." if removed else "Optional uvs-core.js references already removed.")
 
           class LinkParser(HTMLParser):
               def __init__(self):
