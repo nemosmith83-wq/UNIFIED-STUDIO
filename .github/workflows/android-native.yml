@@ -126,6 +126,22 @@ jobs:
           echo "a8bd765b2d17da1f0df61b346020aea75077847b0d9db41f7e70a5347ec3ca43  new-era-tools.zip" | sha256sum --check
           unzip -t new-era-tools.zip
           unzip -q new-era-tools.zip -d "$NEWERA"
+          python - <<'PY'
+          from pathlib import Path
+          page = Path("frontend/new-era/tools/PromptVault-Pro-Ultimate-Bilingual-v13-RVC-Integrated.html")
+          if page.is_file():
+              lines = page.read_text(encoding="utf-8", errors="replace").splitlines()
+              print("---- PromptVault renderSubtabs source context ----")
+              hits = [i for i, line in enumerate(lines) if "renderSubtabs" in line]
+              for i in hits:
+                  for j in range(max(0, i-5), min(len(lines), i+9)):
+                      print(f"{j+1}: {lines[j]}")
+                  print("---")
+              if not hits:
+                  print("No renderSubtabs token in staged page.")
+          else:
+              print(f"Page not found at {page}")
+          PY
           # Repair the invalid quantified lookbehind in the bundled bilingual XTTS tool,
           # then syntax-check every inline JavaScript block before packaging.
           python - <<'PY'
