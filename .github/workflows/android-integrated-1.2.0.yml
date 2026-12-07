@@ -90,6 +90,10 @@ jobs:
           cp frontend/new-era/resources/uvs-vault-2026-11-18.json "$NEWERA/resources/"
           cp frontend/new-era/resources/SKILL.md "$NEWERA/resources/"
 
+          # Add the supplied Arabic novels archive to the packaged app.
+          curl --fail --location --retry 4 --retry-all-errors --output "$NEWERA/resources/majanin-novels.zip" "https://fadel0newera.floot.app/_cdn/static/f428d4e7-74a7-47af-a7dc-04ad57dc7d1d-majanin-novels-transfer.zip"
+          unzip -t "$NEWERA/resources/majanin-novels.zip"
+
           # Replace the packaged Stable Diffusion studio page with the corrected
           # API-origin version. The SD web server runs on :8766, while the app
           # API runs on :8765.
@@ -122,6 +126,8 @@ jobs:
           test -s "$NEWERA/resources/RVC_Free_Mobile_Tool_Colab_FIXED.ipynb"
           test -s "$NEWERA/resources/uvs-vault-2026-11-18.json"
           test -s "$NEWERA/resources/SKILL.md"
+          test -s "$NEWERA/resources/majanin-novels.zip"
+          grep -q 'resources/majanin-novels.zip' "$GITHUB_WORKSPACE/frontend/new-era/unified-launcher.html"
           # Remove optional shared-core script references from standalone tool pages.
           # The bridge is not part of the supplied tools pack; Comics Studio already has a localStorage fallback.
           python - <<'PY'
@@ -237,9 +243,10 @@ jobs:
           unzip -l "$APK" | grep -F 'assets/frontend/new-era/resources/promptvault-pages/PromptVault-Pro-page-18.jpg'
           unzip -l "$APK" | grep -F "assets/frontend/new-era/resources/uvs-vault-2026-11-18.json"
           unzip -l "$APK" | grep -F "assets/frontend/new-era/resources/SKILL.md"
+          unzip -l "$APK" | grep -F "assets/frontend/new-era/resources/majanin-novels.zip"
           TOOL_COUNT="$(unzip -l "$APK" | grep -cE 'assets/frontend/new-era/tools/[^ ]+\.html$')"
           test "$TOOL_COUNT" -ge 15
-          echo "Verified The New Era app, launcher, 15+ standalone tools, and reference resources in the APK."
+          echo "Verified The New Era app, launcher, 15+ standalone tools, reference resources, and novels archive in the APK."
           sha256sum "$APK"
           file "$APK"
 
