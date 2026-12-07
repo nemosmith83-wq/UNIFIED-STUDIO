@@ -100,10 +100,25 @@ def main() -> None:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with HTTP.open(registration, timeout=15) as response:
-        registration_body = json.loads(response.read().decode("utf-8"))
-        if response.status != 200 or not registration_body.get("success"):
-            raise RuntimeError(f"App account registration failed: {registration_body}")
+    # The in-app server starts after the Activity; adb forward accepts the TCP
+    # connection before anything listens, so retry until the server answers.
+    registration_body = None
+    last_error = ""
+    for _ in range(180):
+        try:
+            with HTTP.open(registration, timeout=15) as response:
+                registration_body = json.loads(response.read().decode("utf-8"))
+                if response.status == 200 and registration_body.get("success"):
+                    break
+                last_error = f"HTTP {response.status}: {registration_body}"
+        except HTTPError as error:
+            last_error = f"HTTP {error.code}: {error.read().decode('utf-8', errors='replace')[:500]}"
+        except (URLError, TimeoutError, OSError, ValueError) as error:
+            last_error = str(error)
+        registration_body = None
+        time.sleep(2)
+    if registration_body is None:
+        raise RuntimeError(f"App account registration never succeeded: {last_error}")
     api_code, api_body = wait_for_http(API_STATUS_URL, accepted={200})
     status_json = json.loads(api_body)
     if status_json.get("status") != "healthy":
@@ -143,5 +158,13 @@ if __name__ == "__main__":
         main()
     except Exception as error:
         save_diagnostics()
+        try:
+            tail = LOGCAT.read_text(encoding="utf-8").splitlines()[-200:]
+            print("---- logcat tail ----\n" + "\n".join(tail), file=sys.stderr)
+            print(subprocess.run(["adb", "shell", "ss", "-ltnp"], text=True,
+                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 timeout=30).stdout, file=sys.stderr)
+        except Exception:
+            pass
         print(f"Android runtime smoke failed: {error}", file=sys.stderr)
         raise
