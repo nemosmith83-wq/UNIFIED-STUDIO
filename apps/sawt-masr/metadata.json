@@ -1,0 +1,6 @@
+{
+  "name": "مجانين روايات",
+  "description": "تطبيق لنطق الكلمات باللهجة المصرية بأصوات وتعبيرات مختلفة (هادئ، غاضب، مرعب) وبشخصيات متنوعة (طفل، شاب، عجوز).",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

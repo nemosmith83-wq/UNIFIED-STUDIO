@@ -1,0 +1,49 @@
+name: Sawt Masr (صوت مصر) checks
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "apps/sawt-masr/**"
+      - ".github/workflows/sawt-masr.yml"
+  pull_request:
+    paths:
+      - "apps/sawt-masr/**"
+      - ".github/workflows/sawt-masr.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sawt-masr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/sawt-masr
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/sawt-masr/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type check (lint)
+        run: npm run lint
+
+      - name: Build
+        run: npm run build
+
+      - name: Acceptance tests (offline, no API key needed)
+        run: npm run test:acceptance
+        env:
+          GEMINI_API_KEY: ""

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1a1a1a"/>
+      <stop offset="60%" stop-color="#ff4e00"/>
+      <stop offset="100%" stop-color="#ff8700"/>
+    </linearGradient>
+    <radialGradient id="glowGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#ff4e00" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- Base squircle -->
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="url(#bgGrad)" filter="url(#shadow)"/>
+  
+  <!-- Subtle inner glow -->
+  <circle cx="256" cy="256" r="180" fill="url(#glowGrad)"/>
+
+  <!-- Soundwave Bars & Microphone Symbol -->
+  <g fill="#ffffff">
+    <!-- Bar 1 -->
+    <rect x="144" y="206" width="20" height="100" rx="10"/>
+    <!-- Bar 2 -->
+    <rect x="194" y="156" width="20" height="200" rx="10"/>
+    <!-- Center Mic / Bar 3 -->
+    <rect x="244" y="116" width="24" height="280" rx="12"/>
+    <!-- Bar 4 -->
+    <rect x="298" y="156" width="20" height="200" rx="10"/>
+    <!-- Bar 5 -->
+    <rect x="348" y="206" width="20" height="100" rx="10"/>
+  </g>
+
+  <!-- Golden Sound Curve Arc -->
+  <path d="M 176 340 A 100 100 0 0 0 336 340" fill="none" stroke="#ffe066" stroke-width="12" stroke-linecap="round"/>
+</svg>
